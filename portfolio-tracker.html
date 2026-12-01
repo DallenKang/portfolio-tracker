@@ -76,8 +76,10 @@
   /* 上传 APEX 成交单（V3-15）：只有 owner 看得到 */
   body.not-super .apex-only, body.client-mode .apex-only { display: none !important; }
   #apex-drop.dragging { outline: 2px dashed var(--blue); outline-offset: -2px; background: rgba(52, 152, 219, 0.08); }
-  #apex-drop.dragging::after { content: "放开就读这份单据"; display: block; margin-top: 8px; color: var(--blue); font-weight: 600; }
-  #apex-modal .box { max-width: 1000px; }
+  #apex-drop.dragging::after { content: "放开就读（APEX 单据 PDF，或券商截图 PNG / JPG）"; display: block; margin-top: 8px; color: var(--blue); font-weight: 600; }
+  #apex-modal .box, #shot-modal .box { max-width: 1000px; }
+  #shot-body tr.shot-grp td { background: var(--card2); border-top: 2px solid var(--border); padding-top: 10px; }
+  #shot-body input[type=checkbox] { min-width: 0; width: auto; }
   #apex-body td { font-size: 13px; vertical-align: middle; }
   #apex-body select, #apex-body input[type=text] { min-width: 0; font-size: 12.5px; padding: 3px 5px; height: auto; }
   /* 总览的户口表只给投资者自己登入时用（owner / 员工在投资者页管户口） */
@@ -677,7 +679,8 @@
   <div class="form-card apex-only" id="apex-drop" ondragenter="apexDragIn(event)" ondragover="apexDragOver(event)" ondragleave="apexDragOut(event)" ondrop="apexDrop(event)">
     <div class="form-row" style="align-items:center">
       <button class="action" onclick="document.getElementById('apex-file').click()">📄 Brokerage Upload</button>
-      <input type="file" id="apex-file" accept="application/pdf,.pdf" style="display:none" onchange="apexPicked(this)">
+      <input type="file" id="apex-file" accept="application/pdf,.pdf,image/png,image/jpeg,.png,.jpg,.jpeg" multiple style="display:none" onchange="brokerPicked(this)">
+      <select id="shot-acct" style="max-width:340px" title="上传券商截图前，先选这些截图是哪位投资者的哪个户口（APEX 单据 PDF 不用选）"></select>
       <span class="hint" id="apex-status" style="margin:0"></span>   <!-- 平常空着；读取中 / 整份拒绝的原因 / 已导入几笔 才显示（Dallen 11/25 要拿掉说明字） -->
     </div>
   </div>
@@ -821,6 +824,26 @@
     <div class="rc-btns">
       <button class="action ghost" onclick="apexCancel()">取消</button>
       <button class="action success" id="apex-ok" onclick="importApex()">导入打勾的 0 笔</button>
+    </div>
+  </div>
+</div>
+
+<!-- 上传券商截图（V3-20）：读完先列出来给 Dallen 看，打勾才存；图片读完就丢 -->
+<div id="shot-modal" class="ic-modal" role="dialog" aria-modal="true">
+  <div class="box">
+    <h3 id="shot-title">🖼️ 券商截图</h3>
+    <p class="hint" id="shot-summary" style="margin:0 0 8px;line-height:1.6"></p>
+    <div id="shot-rejected" class="hint" style="margin:0 0 8px;line-height:1.6"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>买 / 卖</th><th>日期 时间</th><th class="num">价格</th><th class="num">股数</th><th class="num">Trans Fee</th><th class="num">Total Value</th>
+          <th class="num">佣金</th><th class="num">印花</th><th class="num">清算</th><th>状态</th></tr></thead>
+        <tbody id="shot-body"></tbody>
+      </table>
+    </div>
+    <div class="rc-btns">
+      <button class="action ghost" onclick="closeShots()">取消</button>
+      <button class="action success" id="shot-ok" onclick="importShots()">导入打勾的 0 笔</button>
     </div>
   </div>
 </div>
@@ -3076,6 +3099,14 @@ function fillAccountSelects() {
     sel.innerHTML = list.length ? list.map(a => `<option value="${a.id}">${acctLabel(a)}</option>`).join("")
                                 : `<option value="">${viewerRole === "client" ? "（请先在总览加户口）" : "（请先在投资者页按「＋ 加户口」）"}</option>`;
     if (list.some(a => a.id === prev)) sel.value = prev;
+  }
+  // 上传券商截图用的户口（V3-20）：每次开网页都要自己选，不预设，免得截图记错人
+  const ss = document.getElementById("shot-acct");
+  if (ss) {
+    const prev = ss.value, esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+    ss.innerHTML = `<option value="">— 截图是哪个户口？（单据 PDF 不用选）—</option>`
+      + db.clients.map(c => accountsForClient(c.id).map(a => `<option value="${a.id}">${esc(clientLabel(c))} · ${esc(acctLabel(a))}</option>`).join("")).join("");
+    if (prev && accountById(prev)) ss.value = prev;
   }
 }
 
@@ -5338,12 +5369,25 @@ function apexDrop(e) {
   e.preventDefault();
   apexDragDepth = 0;
   document.getElementById("apex-drop").classList.remove("dragging");
-  const files = Array.from(e.dataTransfer.files || []);
-  const pdfs = files.filter(f => f.type === "application/pdf" || /\.pdf$/i.test(f.name));
+  brokerRoute(Array.from(e.dataTransfer.files || []));
+}
+// 按钮选档 / 拖放都走这里：一份 PDF = APEX 单据（V3-15）；PNG / JPG（可以很多张）= 券商截图（V3-20）
+function brokerPicked(input) {
+  const files = Array.from(input.files || []);
+  input.value = "";   // 同一份再选一次也要有反应
+  brokerRoute(files);
+}
+function brokerRoute(files) {
+  if (!files.length) return;
   const st = document.getElementById("apex-status");
-  if (!pdfs.length) { st.textContent = "⚠️ 只收 APEX 的 PDF 单据，这份不是 PDF（什么都没存）"; return; }
-  if (files.length > 1) { st.textContent = `⚠️ 一次只能放一份单据（你放了 ${files.length} 份，什么都没存）`; return; }
-  apexPicked({ files: pdfs, value: "" });
+  const isPdf = f => f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+  const isImg = f => /^image\/(png|jpeg)$/.test(f.type) || /\.(png|jpe?g)$/i.test(f.name);
+  const pdfs = files.filter(isPdf), imgs = files.filter(isImg);
+  if (pdfs.length + imgs.length < files.length) { st.textContent = "⚠️ 只收 APEX 的 PDF 单据，或券商的 PNG / JPG 截图（什么都没存）"; return; }
+  if (pdfs.length && imgs.length) { st.textContent = "⚠️ 单据 PDF 跟截图请分开放（什么都没存）"; return; }
+  if (pdfs.length > 1) { st.textContent = `⚠️ 一次只能放一份单据（你放了 ${pdfs.length} 份，什么都没存）`; return; }
+  if (pdfs.length) { apexPicked({ files: pdfs, value: "" }); return; }
+  shotPicked(imgs);
 }
 // 档案拖到别的地方放开：浏览器会直接打开那份 PDF、离开 Ptracker -> 挡掉（那里显示「不能放」）
 window.addEventListener("dragover", e => {
@@ -5547,6 +5591,339 @@ function importApex() {
   document.getElementById("apex-status").textContent = msg;
   document.getElementById("t-preview").textContent = msg;
   if (!fastShown) openRecheck(touched);   // 补记的是旧日期的话，红股 / 股息可能要跟着改（V3-09）
+}
+
+// ---------- 上传券商截图（V3-20）----------
+// 券商系统的「Personal Portfolio → Portfolio Detail」出不了 PDF -> Dallen 截图上传，网站自己读图，导入顾客的旧交易（看已实现盈亏）。
+// 读图用开源的 Tesseract.js（Apache-2.0）：按了上传截图才载入、版本锁死（跟 pdf.js 一样）。图片只在这台电脑读，读完就丢 ——
+// 不上传、不存档、不写上传记录（V3-18 那份只给每天的单据用）。户口由 Dallen 先选，不从图片猜；图上读到的号码不一样 -> 整张不导入。
+// 每一行都要自己对得上（买：价格 × 股数 + Trans Fee = Total Value；卖：减）才收，读不准的那行不能导入，不准放宽。
+// 费用照 Trans Fee 的总数记：印花、清算照 Ptracker 现有规则（calcFees，只调用），佣金 = Trans Fee − 印花 − 清算。
+const OCR_VER = "5.1.1";   // tesseract.js / tesseract.js-core 都锁这个版本；英文字库锁 @tesseract.js-data/eng@1.0.0
+const OCR_CDN = "https://cdn.jsdelivr.net/npm/";
+const SHOT_NUM = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;
+const SHOT_TITLE = /Portfolio Detail\s*[-–—]\s*([A-Z0-9&\-]+)\.KL\s*\(\s*([0-9A-Z]{4,7})\.KL\s*\)/;
+let shotState = null;
+async function shotWorker() {
+  if (!window.Tesseract) await new Promise((ok, bad) => {
+    const el = document.createElement("script");
+    el.src = `${OCR_CDN}tesseract.js@${OCR_VER}/dist/tesseract.min.js`;
+    el.onload = ok; el.onerror = () => bad(new Error("load"));
+    document.head.appendChild(el);
+  });
+  return Tesseract.createWorker("eng", 1, { workerPath: `${OCR_CDN}tesseract.js@${OCR_VER}/dist/worker.min.js`,
+    corePath: `${OCR_CDN}tesseract.js-core@${OCR_VER}`, langPath: `${OCR_CDN}@tesseract.js-data/eng@1.0.0/4.0.0_best_int` });
+}
+// 截图的字只有 11px 左右，直接读会错 -> 放大、转灰阶再读
+function shotCanvas(bmp, box, scale) {
+  const [x, y, w, h] = box || [0, 0, bmp.width, bmp.height];
+  const c = document.createElement("canvas");
+  c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  g.putImageData(im, 0, 0);
+  return c;
+}
+// 读整张，字按高度排成一行一行（同一行由左到右），跟读 PDF 一样
+const shotScale = bmp => Math.max(1, Math.min(3, 4000 / bmp.width));
+async function shotLines(worker, bmp, scale) {
+  await worker.setParameters({ tessedit_pageseg_mode: "3" });
+  const r = await worker.recognize(shotCanvas(bmp, null, scale), {}, { blocks: true, text: false });
+  const words = [];
+  for (const b of r.data.blocks || []) for (const pg of b.paragraphs) for (const l of pg.lines) for (const w of l.words)
+    words.push({ t: w.text, x: w.bbox.x0 / scale, y: (w.bbox.y0 + w.bbox.y1) / 2 / scale, h: (w.bbox.y1 - w.bbox.y0) / scale });
+  words.sort((a, b) => a.y - b.y);
+  // 同一行：跟这一行目前的平均高度差不到字高的六成（行距大约是字高的两倍，不会把上下两行并在一起）
+  const hs = words.map(w => w.h).sort((a, b) => a - b), tol = Math.max(4, 0.6 * (hs[hs.length >> 1] || 10));
+  const lines = [];
+  for (const w of words) {
+    const L = lines.find(l => Math.abs(l.y - w.y) <= tol);
+    if (L) { L.w.push(w); L.y = L.w.reduce((a, x) => a + x.y, 0) / L.w.length; } else lines.push({ y: w.y, w: [w] });
+  }
+  for (const L of lines) { L.w.sort((a, b) => a.x - b.x); L.toks = L.w.map(w => w.t); L.s = L.toks.join(" "); }
+  return lines;
+}
+function shotLocalToday() { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; }
+// 读一张：股名、代号、户口号码、买入表和卖出表的每一行（每行自己核对）
+async function shotRead(worker, file, acct) {
+  const out = { file: file.name, name: "", code: "", acctRead: "", reject: "", rows: [] };
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch (e) { out.reject = "打不开，不是正常的图片"; return out; }
+  try {
+    const lines = await shotLines(worker, bmp, shotScale(bmp));
+    const words = lines.flatMap(L => L.w);
+    const label = re => words.filter(w => re.test(w.t)).sort((a, b) => a.x - b.x)[0];
+    const buy = label(/^Buy$/) || label(/^\(Buy\)$/), sell = label(/^Sell$/) || label(/^\(Sell\)$/);
+    if (!buy || !sell || sell.y <= buy.y) { out.reject = "看不出买入（Buy）、卖出（Sell）两个表在哪里 —— 请截「Portfolio Detail」整个视窗"; return out; }
+    // 户口号码（主视窗的 Account No.，有时候被挡住 -> 读不到就以选的为准）
+    for (const L of lines) { const m = L.s.match(/\b(\d[A-Z]{2}\d{4})\s*\(/); if (m) { out.acctRead = m[1]; break; } }
+    const norm = x => String(x || "").replace(/\s+/g, "").toUpperCase();
+    if (out.acctRead && norm(out.acctRead) !== norm(acct.accountNo)) {
+      out.reject = `图上的户口号码是 ${out.acctRead}，跟你选的 ${acct.accountNo || "（这个户口没填号码）"} 不一样，这张整张不导入`;
+      return out;
+    }
+    // 股名、代号：视窗标题「Portfolio Detail - JCY.KL (5161.KL)」。整张读不到（浅灰字、对比低）-> 把标题那一条放大再读一次
+    let tm = null;
+    for (const L of lines) if ((tm = L.s.match(SHOT_TITLE))) break;
+    if (!tm) {
+      const x = Math.max(0, Math.round(buy.x - 10)), y = Math.max(0, Math.round(buy.y - 50));
+      const w = Math.min(700, bmp.width - x), h = Math.min(26, bmp.height - y);
+      if (w > 0 && h > 0) {
+        await worker.setParameters({ tessedit_pageseg_mode: "7" });
+        const r = await worker.recognize(shotCanvas(bmp, [x, y, w, h], 4));
+        tm = String(r.data.text || "").replace(/\s+/g, " ").match(SHOT_TITLE);
+      }
+    }
+    if (!tm) { out.reject = "读不到股名（视窗标题「Portfolio Detail - 股名.KL (代号.KL)」）—— 请把标题也截进去"; return out; }
+    out.name = tm[1]; out.code = tm[2];
+    // 日期、时间不参与「价格 × 股数 ± Trans Fee」的核对，读错了别的检查挡不到 -> 换一个放大倍数再读一次，两次读到的不一样就挡下
+    // （第二次读不到不算不一样；只有读到另一个日期 / 时间才挡）
+    const again = await shotLines(worker, bmp, shotScale(bmp) * 0.8);
+    // 每一行交易：在 Buy 下面的是买入表，在 Sell 下面的是卖出表
+    const today = shotLocalToday();
+    for (const L of lines) {
+      if (L.y <= buy.y + 3 || Math.abs(L.y - sell.y) < 5) continue;
+      if (/Page|Check\s*All|OrdNo|Total\s*Value/i.test(L.s)) continue;   // 页码、表头
+      const toks = L.toks;
+      const dm = L.s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/), tmm = L.s.match(/\b(\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)\b/i);
+      const ai = toks.findIndex(t => /^(BUY|SELL)$/.test(t));
+      if (!dm && !tmm && ai < 0 && toks.filter(t => SHOT_NUM.test(t)).length < 3) continue;   // 不是交易行
+      const row = { shot: out, name: out.name, code: out.code, table: L.y > sell.y ? "sell" : "buy", raw: L.s, bad: "" };
+      const bad = [];
+      row.date = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : "";
+      if (!row.date || isNaN(Date.parse(row.date)) || new Date(row.date).toISOString().slice(0, 10) !== row.date) bad.push("日期读不到");
+      else if (row.date > today) bad.push("日期在未来");
+      const hh = tmm ? Number(tmm[1]) : 0, mi = tmm ? Number(tmm[2]) : 99, se = tmm ? Number(tmm[3]) : 99;
+      if (!tmm || hh < 1 || hh > 12 || mi > 59 || se > 59) { bad.push("时间读不到"); row.time = ""; }
+      else row.time = `${String(hh % 12 + (/p/i.test(tmm[4]) ? 12 : 0)).padStart(2, "0")}:${tmm[2]}:${tmm[3]}`;
+      const twin = again.filter(A => Math.abs(A.y - L.y) <= 6).map(A => A.s).join(" ");
+      const d2 = twin.match(/\b(\d{4}-\d{2}-\d{2})\b/), t2 = twin.match(/\b(\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)\b/i);
+      if (dm && d2 && d2[1] !== row.date) bad.push(`日期两次读的不一样（${row.date} / ${d2[1]}）`);
+      if (tmm && t2 && `${Number(t2[1])}:${t2[2]}:${t2[3]}${t2[4].toUpperCase()}` !== `${Number(tmm[1])}:${tmm[2]}:${tmm[3]}${tmm[4].toUpperCase()}`)
+        bad.push(`时间两次读的不一样（${tmm[0]} / ${t2[0]}）`);
+      if (ai < 0) { bad.push("读不到 BUY / SELL"); row.type = row.table; }
+      else {
+        row.type = toks[ai] === "BUY" ? "buy" : "sell";
+        if (row.type !== row.table) bad.push(`写 ${toks[ai]}，却在${row.table === "buy" ? "买入" : "卖出"}表`);
+      }
+      const four = ai >= 0 ? toks.slice(ai + 1, ai + 5) : [];
+      if (four.length < 4 || !four.every(t => SHOT_NUM.test(t))) bad.push("价格 / 股数 / Trans Fee / Total Value 读不全");
+      else {
+        [row.price, row.qty, row.fee, row.total] = four.map(t => Number(t.replace(/,/g, "")));
+        if (!(row.price > 0) || !(row.qty > 0) || !Number.isInteger(row.qty) || !(row.fee >= 0)) bad.push("数字不合理");
+        else {
+          const v = row.type === "buy" ? row.price * row.qty + row.fee : row.price * row.qty - row.fee;
+          if (!(Math.abs(v - row.total) < 0.005))
+            bad.push(`价格 × 股数 ${row.type === "buy" ? "+" : "−"} Trans Fee = ${v.toFixed(2)}，跟 Total Value ${row.total.toFixed(2)} 对不上`);
+        }
+      }
+      row.bad = bad.join("；");
+      out.rows.push(row);
+    }
+    return out;
+  } finally { if (bmp.close) bmp.close(); }
+}
+async function shotPicked(files) {
+  if (!isSuper || viewerRole === "client") return;
+  const st = document.getElementById("apex-status");
+  const acct = accountById(document.getElementById("shot-acct").value);
+  if (!acct) { st.textContent = "⚠️ 上传截图前，先在旁边选这些截图是哪位投资者的哪个户口（什么都没存）"; alert("上传截图前，先在「Brokerage Upload」旁边选这些截图是哪位投资者的哪个户口。\n\n这次什么都没读、什么都没存。"); return; }
+  if (files.length > 40) { st.textContent = `⚠️ 一次最多 40 张（你放了 ${files.length} 张，什么都没存）`; return; }
+  st.textContent = "读图中…（第一次要下载读图工具，约 10 秒）";
+  let worker;
+  try { worker = await shotWorker(); }
+  catch (e) { st.textContent = "⚠️ 读图的工具载不到，请检查网络再试（什么都没存）"; alert("读图的工具载不到，请检查网络再试。什么都没存。"); return; }
+  const shots = [];
+  try {
+    for (let i = 0; i < files.length; i++) {
+      st.textContent = `读图中… ${i + 1} / ${files.length}`;
+      shots.push(await shotRead(worker, files[i], acct));
+    }
+  } catch (e) {
+    st.textContent = "⚠️ 读图途中出错，什么都没存：" + (e && e.message || e);
+    return;
+  } finally { try { await worker.terminate(); } catch (e) {} }
+  st.textContent = "";
+  // 截图重叠（同一笔出现在两张）：同股、日期、时间、买卖、价格、股数都一样 -> 只算一笔
+  const rows = [], seen = new Set();
+  let dup = 0;
+  for (const sh of shots) if (!sh.reject) for (const r of sh.rows) {
+    if (!r.bad) {
+      const k = [r.name, r.date, r.time, r.type, r.price, r.qty].join("|");
+      if (seen.has(k)) { dup++; continue; }
+      seen.add(k);
+    }
+    r.i = rows.length; rows.push(r);
+  }
+  shotState = { acct, shots, rows, dup, map: {} };
+  shotEval();
+  document.getElementById("shot-modal").classList.add("show");
+}
+const shotNote = r => `券商 ${r.date} ${r.time}`;
+// 截图的股名 -> Ptracker 的股名：已经有这个名字 / 之前配对过（跟 APEX 单据共用配对）/ 代号一样；名字一样但代号不一样 -> 要他自己配
+function shotTicker(r) {
+  const S = shotState, code = normalizeSymbol(r.code || "");
+  if (S.map[r.name] && S.map[r.name].ticker) return S.map[r.name].ticker;
+  const known = apexKnownTicker(r.name);
+  if (known) return db.symbols[known] && code && normalizeSymbol(String(db.symbols[known])) !== code ? null : known;
+  const byCode = code ? Object.keys(db.symbols).filter(t => normalizeSymbol(String(db.symbols[t] || "")) === code) : [];
+  return byCode.length === 1 ? byCode[0] : null;
+}
+const shotTx = r => ({ id: uid(), clientId: shotState.acct.clientId, accountId: shotState.acct.id, date: r.date, ticker: r.ticker, type: r.type,
+  qty: r.qty, price: r.price, brokerage: r.brokerage, stamp: r.stamp, clearing: r.clearing, createdAt: nowStamp(), note: shotNote(r) });
+// 卖出够不够：照日期 + 时间的先後，把 Ptracker 里这个户口这支股的交易（当天的排在截图前面）跟要导入的一起排
+function shotShortList(list) {
+  const acct = shotState.acct, out = [], byTk = {};
+  for (const r of list) (byTk[r.ticker] = byTk[r.ticker] || []).push(r);
+  for (const tk of Object.keys(byTk)) {
+    const ev = db.transactions.filter(x => x.accountId === acct.id && x.ticker === tk).map(x => ({ k: x.date + " ", d: qtyDelta(x) }));
+    for (const r of byTk[tk]) ev.push({ k: r.date + " " + r.time, d: r.type === "buy" ? r.qty : -r.qty, r });
+    ev.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+    let have = 0;
+    for (const e of ev) {
+      if (e.r && e.r.type === "sell" && e.r.qty > have + 1e-9) { out.push({ r: e.r, have }); continue; }
+      have += e.d;
+    }
+  }
+  return out;
+}
+function shotEval() {
+  const S = shotState, acct = S.acct;
+  for (const r of S.rows) {
+    r.state = ""; r.note = ""; r.ticker = null; r.brokerage = r.stamp = r.clearing = null;
+    if (r.bad) { r.state = "bad"; continue; }
+    r.ticker = shotTicker(r);
+    const f = calcFees(r.qty * r.price, acct);   // 只调用现有规则
+    r.stamp = f.stamp; r.clearing = f.clearing; r.brokerage = r2(r.fee - f.stamp - f.clearing);
+    if (r.brokerage < 0) { r.state = "fee"; r.note = `Trans Fee ${fmtN(r.fee)} 比 Ptracker 规则算的印花 ${fmtN(f.stamp)} + 清算 ${fmtN(f.clearing)} 还少，拆不出佣金`; continue; }
+    if (!r.ticker) { r.state = "needname"; continue; }
+    const mine = db.transactions.filter(x => x.accountId === acct.id && x.date === r.date && x.ticker === r.ticker && x.type === r.type);
+    if (mine.some(x => x.note === shotNote(r))) { r.state = "done"; continue; }
+    const same = mine.find(x => x.qty === r.qty && Math.abs(x.price - r.price) < 1e-9);
+    if (same) { r.state = "exists"; r.note = `Ptracker 已经有：${same.date} ${same.type === "buy" ? "买" : "卖"} ${same.ticker} ${same.qty.toLocaleString()} @ ${same.price}（${same.note || "手打的"}）`; continue; }
+    r.state = "ok";
+  }
+  for (const x of shotShortList(S.rows.filter(r => r.state === "ok"))) {
+    x.r.state = "short";
+    x.r.note = `当时只有 ${x.have.toLocaleString()} 股 —— 多半是少截了一张买入，或者漏了第 2 页`;
+  }
+  shotRender();
+}
+const SHOT_STATE_TEXT = {
+  ok: `<span class="pos">✓ 可导入</span>`,
+  done: `<span class="hint">已导入过</span>`,
+  exists: `<span class="gold">已经有了</span>`,
+  needname: `<span class="gold">要配对股名</span>`,
+  short: `<span class="neg">持仓不够</span>`,
+  fee: `<span class="neg">费用拆不出来</span>`,
+  bad: `<span class="neg">读不准，请对截图</span>`,
+};
+function shotRender() {
+  const S = shotState, acct = S.acct;
+  const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+  const tickers = [...new Set([...Object.keys(db.symbols), ...db.transactions.map(t => t.ticker)])].sort();
+  const names = [...new Set(S.rows.map(r => r.name))].sort();
+  S.names = names;
+  let html = S.rows.length ? "" : `<tr><td class="empty" colspan="11">没有读到可以用的交易</td></tr>`;
+  names.forEach((name, ni) => {
+    const rs = S.rows.filter(r => r.name === name).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+    const ok = rs.filter(r => !r.bad);
+    const bq = ok.filter(r => r.type === "buy").reduce((a, r) => a + r.qty, 0), sq = ok.filter(r => r.type === "sell").reduce((a, r) => a + r.qty, 0);
+    const code = (rs.find(r => r.code) || {}).code || "";
+    const tk = (ok.find(r => r.ticker) || {}).ticker || shotTicker({ name, code });
+    let head = `<b>${esc(name)}</b>${code ? `（${esc(code)}）` : ""}`;
+    if (!tk) {   // Ptracker 没有这支：配对一次，下次不再问（跟 APEX 单据共用）
+      const m = S.map[name] || {};
+      head += ` → <select onchange="shotMapPick(${ni}, this.value)"><option value="">— 选 Ptracker 的股票 —</option>
+        ${tickers.map(t => `<option value="${esc(t)}" ${m.ticker === t && !m.isNew ? "selected" : ""}>${esc(t)}</option>`).join("")}
+        <option value="__new" ${m.isNew ? "selected" : ""}>＋ 新股票（就叫 ${esc(name)}${code ? `，代码 ${esc(code)}` : ""}）</option></select>`;
+    } else if (tk !== name) head += ` → Ptracker 的 <b>${esc(tk)}</b>`;
+    head += ` · 截图上买 ${bq.toLocaleString()} 股、卖 ${sq.toLocaleString()} 股、剩 ${(bq - sq).toLocaleString()} 股`;
+    if (tk) head += ` · <span id="shot-pl-${ni}"></span>`;
+    html += `<tr class="shot-grp"><td colspan="11">${head}</td></tr>`;
+    for (const r of rs) {
+      const box = r.state === "ok" ? `<input type="checkbox" id="shx-${r.i}" checked onchange="shotCount()">` : "";
+      const n = (v, d) => (v == null || isNaN(v) ? "-" : d ? Number(v).toFixed(d) : fmtN(v));
+      const st = SHOT_STATE_TEXT[r.state] + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
+        + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
+      html += `<tr><td>${box}</td><td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
+        <td>${esc(r.date || "?")} ${esc(r.time || "")}</td><td class="num">${n(r.price, 4)}</td><td class="num">${r.qty ? Number(r.qty).toLocaleString() : "-"}</td>
+        <td class="num">${n(r.fee)}</td><td class="num">${n(r.total)}</td>
+        <td class="num">${n(r.brokerage)}</td><td class="num">${n(r.stamp)}</td><td class="num">${n(r.clearing)}</td><td>${st}</td></tr>`;
+    }
+  });
+  document.getElementById("shot-body").innerHTML = html;
+  const client = clientById(acct.clientId);
+  document.getElementById("shot-title").textContent = `🖼️ 券商截图 · ${clientLabel(client)} · ${acctLabel(acct)}`;
+  const c = k => S.rows.filter(r => r.state === k).length;
+  const rej = S.shots.filter(x => x.reject);
+  document.getElementById("shot-summary").innerHTML = `读了 ${S.shots.length} 张截图${rej.length ? `（<b>${rej.length} 张整张不导入</b>，原因在下面）` : ""}，共 <b>${S.rows.length} 笔交易</b>`
+    + (S.dup ? `（另有 ${S.dup} 笔是截图重叠，只算一次）` : "")
+    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要配对股名 ${c("needname")}、费用拆不出来 ${c("fee")}。`
+    + `<br>费用照 Trans Fee 的总数记：印花、清算照 Ptracker 规则，佣金 = Trans Fee − 印花 − 清算。`
+    + `<br><b>⚠️ 请跟券商画面的 TotalQtySold 对一下；有第 2 页（Page No）的要一起截。</b>`;
+  document.getElementById("shot-rejected").innerHTML = rej.map(x => `❌ ${esc(x.file)}：${esc(x.reject)}`).join("<br>");
+  shotCount();
+}
+// 打勾的笔数 + 每支股导入後 Ptracker 算出来的已实现盈亏（只算打勾的；用现有的 computePortfolio，不改它）
+function shotCount() {
+  const S = shotState;
+  const picked = S.rows.filter(r => { const b = document.getElementById("shx-" + r.i); return b && b.checked; });
+  document.getElementById("shot-ok").textContent = `导入打勾的 ${picked.length} 笔`;
+  const keep = db.transactions;
+  let pos;
+  try { db.transactions = keep.concat(picked.map(shotTx)); pos = computePortfolio().pos; }
+  finally { db.transactions = keep; }
+  S.names.forEach((name, ni) => {
+    const el = document.getElementById("shot-pl-" + ni);
+    if (!el) return;
+    const tk = (S.rows.find(r => r.name === name && r.ticker) || {}).ticker || shotTicker({ name, code: (S.rows.find(r => r.name === name && r.code) || {}).code });
+    const p = tk && pos[posKeyOf(S.acct.clientId, S.acct.id, tk)];
+    const v = p ? p.realized : 0;
+    el.innerHTML = `导入後已实现盈亏 <b class="${v < 0 ? "neg" : "pos"}">${v < 0 ? "−" : ""}${CCY} ${fmtN(Math.abs(v))}</b>`;
+  });
+}
+function shotMapPick(ni, v) {
+  const S = shotState, name = S.names[ni];
+  const code = (S.rows.find(r => r.name === name && r.code) || {}).code || "";
+  if (!v) delete S.map[name];
+  else if (v === "__new") S.map[name] = { isNew: true, ticker: name, code };   // 新股票：名字用截图的股名，代号照标题，抓得到价
+  else S.map[name] = { ticker: v };
+  shotEval();
+}
+function closeShots() { document.getElementById("shot-modal").classList.remove("show"); shotState = null; }
+function importShots() {
+  const S = shotState;
+  if (!S) return;
+  if (fastShown) { alert("正在跟云端同步最新资料（通常几秒钟），同步好再按一次。这次什么都没存。"); return; }
+  const picked = S.rows.filter(r => { const b = document.getElementById("shx-" + r.i); return b && b.checked && r.state === "ok"; });
+  if (!picked.length) { alert("没有打勾的"); return; }
+  // 再检查一次卖出够不够（只算真的要导入的：没打勾的买入不算）
+  const short = shotShortList(picked);
+  if (short.length) {
+    const x = short[0].r;
+    alert(`${x.ticker} ${x.date} ${x.time} 卖 ${x.qty.toLocaleString()} 股：当时持仓不够（打勾的买入算进去也只有 ${short[0].have.toLocaleString()} 股）。这次什么都没存。`);
+    return;
+  }
+  for (const r of picked) db.transactions.push(shotTx(r));
+  // 记住股名配对（下次不再问）；新股票的代码存进 db.symbols，不然抓不到价
+  for (const [name, m] of Object.entries(S.map)) {
+    if (!m.ticker || !picked.some(r => r.name === name)) continue;
+    if (m.isNew) { if (m.code && !db.symbols[name]) db.symbols[name] = normalizeSymbol(m.code); }
+    else if (m.ticker !== name) db.settings[`apexname:${name}|${m.ticker}`] = 1;
+  }
+  save();
+  if (fastShown) return;
+  closeShots();
+  const by = {};
+  for (const r of picked) by[r.ticker] = (by[r.ticker] || 0) + 1;
+  const msg = `✓ 已导入截图里的 ${picked.length} 笔交易：${Object.entries(by).map(([t, n]) => `${t} ${n} 笔`).join("、")}`;
+  document.getElementById("apex-status").textContent = msg;
+  document.getElementById("t-preview").textContent = msg;
+  openRecheck([...new Set(picked.map(r => r.ticker))].map(ticker => ({ clientId: S.acct.clientId, accountId: S.acct.id, ticker })));   // 旧日期：红股 / 股息可能要跟着改（V3-09）
 }
 
 // ---------- 上传记录（V3-18）----------
