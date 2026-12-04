@@ -80,6 +80,7 @@
   #apex-modal .box, #shot-modal .box { max-width: 1000px; }
   #shot-body tr.shot-grp td { background: var(--card2); border-top: 2px solid var(--border); padding-top: 10px; white-space: normal; line-height: 2; }
   #shot-body tr.shot-grp select { max-width: 200px; }
+  #shot-modal .shot-chk { color: var(--muted); }
   #shot-body input[type=checkbox] { min-width: 0; width: auto; }
   #apex-body td { font-size: 13px; vertical-align: middle; }
   #apex-body select, #apex-body input[type=text] { min-width: 0; font-size: 12.5px; padding: 3px 5px; height: auto; }
@@ -837,7 +838,7 @@
     <div id="shot-rejected" class="hint" style="margin:0 0 8px;line-height:1.6"></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th></th><th>买 / 卖</th><th>日期 时间</th><th class="num">价格</th><th class="num">股数</th><th class="num">Trans Fee</th><th class="num">Total Value</th>
+        <thead><tr><th></th><th>买 / 卖</th><th>日期 时间</th><th class="num">价格</th><th class="num">股数</th><th class="num shot-chk" title="截图上的数字，只拿来核对价格、股数读得准不准，不会记进 Ptracker">Trans Fee（只核对）</th><th class="num shot-chk" title="截图上的数字，只拿来核对价格、股数读得准不准，不会记进 Ptracker">Total Value（只核对）</th>
           <th class="num">佣金</th><th class="num">印花</th><th class="num">清算</th><th>状态</th></tr></thead>
         <tbody id="shot-body"></tbody>
       </table>
@@ -5599,7 +5600,8 @@ function importApex() {
 // 读图用开源的 Tesseract.js（Apache-2.0）：按了上传截图才载入、版本锁死（跟 pdf.js 一样）。图片只在这台电脑读，读完就丢 ——
 // 不上传、不存档、不写上传记录（V3-18 那份只给每天的单据用）。户口由 Dallen 先选，不从图片猜；图上读到的号码不一样 -> 整张不导入。
 // 每一行都要自己对得上（买：价格 × 股数 + Trans Fee = Total Value；卖：减）才收，读不准的那行不能导入，不准放宽。
-// 费用照 Trans Fee 的总数记：印花、清算照 Ptracker 现有规则（calcFees，只调用），佣金 = Trans Fee − 印花 − 清算。
+// 费用（2026-12-05 Dallen 定）：截图的 Trans Fee 不准 -> 佣金、印花、清算全部照这个户口在 Ptracker 的设定算（calcFees，只调用，跟手打一样）；
+// Trans Fee、Total Value 照读，只拿来核对价格、股数读得准不准，不记进 Ptracker。
 const OCR_VER = "5.1.1";   // tesseract.js / tesseract.js-core 都锁这个版本；英文字库锁 @tesseract.js-data/eng@1.0.0
 const OCR_CDN = "https://cdn.jsdelivr.net/npm/";
 const SHOT_NUM = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;
@@ -5920,9 +5922,8 @@ function shotEval() {
     const key = [r.ticker, r.date, r.time, r.type, r.price, r.qty].join("|");
     if (seen.has(key)) { r.state = "dup"; S.dup++; continue; }
     seen.add(key);
-    const f = calcFees(r.qty * r.price, acct);   // 只调用现有规则
-    r.stamp = f.stamp; r.clearing = f.clearing; r.brokerage = r2(r.fee - f.stamp - f.clearing);
-    if (r.brokerage < 0) { r.state = "fee"; r.note = `Trans Fee ${fmtN(r.fee)} 比 Ptracker 规则算的印花 ${fmtN(f.stamp)} + 清算 ${fmtN(f.clearing)} 还少，拆不出佣金`; continue; }
+    const f = calcFees(r.qty * r.price, acct);   // 只调用现有规则：佣金、印花、清算都照户口设定（截图的 Trans Fee 不准，不用）
+    r.brokerage = f.brokerage; r.stamp = f.stamp; r.clearing = f.clearing;
     if (!r.tk && !r.pending) { r.state = "needname"; continue; }
     if (r.tk) {
       const mine = db.transactions.filter(x => x.accountId === acct.id && x.date === r.date && x.ticker === r.tk && x.type === r.type);
@@ -5944,7 +5945,6 @@ const SHOT_STATE_TEXT = {
   exists: `<span class="gold">已经有了</span>`,
   needname: `<span class="gold">要选 Ptracker 的股票</span>`,
   short: `<span class="neg">持仓不够</span>`,
-  fee: `<span class="neg">费用拆不出来</span>`,
   bad: `<span class="neg">读不准，请对截图</span>`,
   dup: `<span class="hint">截图重叠，只算一次</span>`,
 };
@@ -5982,7 +5982,7 @@ function shotRender() {
         + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
       html += `<tr><td>${box}</td><td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
         <td>${esc(r.date || "?")} ${esc(r.time || "")}</td><td class="num">${n(r.price, 4)}</td><td class="num">${r.qty ? Number(r.qty).toLocaleString() : "-"}</td>
-        <td class="num">${n(r.fee)}</td><td class="num">${n(r.total)}</td>
+        <td class="num shot-chk">${n(r.fee)}</td><td class="num shot-chk">${n(r.total)}</td>
         <td class="num">${n(r.brokerage)}</td><td class="num">${n(r.stamp)}</td><td class="num">${n(r.clearing)}</td><td>${st}</td></tr>`;
     }
   });
@@ -5993,8 +5993,8 @@ function shotRender() {
   const rej = S.shots.filter(x => x.reject);
   document.getElementById("shot-summary").innerHTML = `读了 ${S.shots.length} 张截图${rej.length ? `（<b>${rej.length} 张整张不导入</b>，原因在下面）` : ""}，共 <b>${S.rows.length - S.dup} 笔交易</b>`
     + (S.dup ? `（另有 ${S.dup} 笔是截图重叠，只算一次）` : "")
-    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}、费用拆不出来 ${c("fee")}。`
-    + `<br>费用照 Trans Fee 的总数记：印花、清算照 Ptracker 规则，佣金 = Trans Fee − 印花 − 清算。`
+    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}。`
+    + `<br>佣金、印花、清算照这个户口在 Ptracker 的设定算（跟手打一样）；截图的 Trans Fee、Total Value 只拿来核对价格、股数读得准不准，不会记进去。`
     + `<br><b>⚠️ 请跟券商画面的 TotalQtySold 对一下；有第 2 页（Page No）的要一起截。</b>`;
   document.getElementById("shot-rejected").innerHTML = rej.map(x => `❌ ${esc(x.file)}：${esc(x.reject)}`).join("<br>");
   shotCount();
