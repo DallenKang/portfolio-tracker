@@ -5602,7 +5602,8 @@ function importApex() {
 const OCR_VER = "5.1.1";   // tesseract.js / tesseract.js-core 都锁这个版本；英文字库锁 @tesseract.js-data/eng@1.0.0
 const OCR_CDN = "https://cdn.jsdelivr.net/npm/";
 const SHOT_NUM = /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/;
-const SHOT_TITLE = /Portfolio Detail\s*[-–—]\s*([A-Z0-9&\-]+)\.KL\s*\(\s*([0-9A-Z]{4,7})\.KL\s*\)/;
+const SHOT_NEWNAME = /^[A-Z0-9][A-Z0-9&.\-]{0,19}$/;   // 新股票的名字（Dallen 自己确认 / 打的）
+const SHOT_CODE = /^\d{4}[0-9A-Z]{0,3}$/;               // Bursa 代号，例如 5161、0338
 let shotState = null;
 async function shotWorker() {
   if (!window.Tesseract) await new Promise((ok, bad) => {
@@ -5655,9 +5656,16 @@ async function shotRead(worker, file, acct) {
   try {
     const lines = await shotLines(worker, bmp, shotScale(bmp));
     const words = lines.flatMap(L => L.w);
-    const label = re => words.filter(w => re.test(w.t)).sort((a, b) => a.x - b.x)[0];
-    const buy = label(/^Buy$/) || label(/^\(Buy\)$/), sell = label(/^Sell$/) || label(/^\(Sell\)$/);
-    if (!buy || !sell || sell.y <= buy.y) { out.reject = "看不出买入（Buy）、卖出（Sell）两个表在哪里 —— 请截「Portfolio Detail」整个视窗"; return out; }
+    // Buy / Sell 标签（V3-21）：大小写都可以（OCR 会把 Sell 读成 sell），但只认表外面、视窗左边那个：
+    //   交易行（有日期 / 时间 / 三个以上数字）里的 BUY / SELL 动作字绝不能当标签 —— 不然那行会被当成标签行跳过，等于静静漏掉一笔
+    //   Sell 标签要跟 Buy 标签差不多同一个 x（±40）、在它下面；找不到 -> 整张拒绝
+    const isRowLine = L => /\b\d{4}-\d{2}-\d{2}\b/.test(L.s) || /\b\d{1,2}:\d{2}:\d{2}\s*[AP]M\b/i.test(L.s) || L.toks.filter(t => SHOT_NUM.test(t)).length >= 3;
+    const labelWords = re => lines.filter(L => !isRowLine(L)).flatMap(L => L.w).filter(w => re.test(w.t));
+    const buy = labelWords(/^buy$/i).sort((a, b) => a.x - b.x)[0];
+    const sell = buy && labelWords(/^sell$/i).filter(w => Math.abs(w.x - buy.x) <= 40 && w.y > buy.y + 10).sort((a, b) => a.y - b.y)[0];
+    if (!buy || !sell) { out.reject = "看不出买入（Buy）、卖出（Sell）两个表在哪里 —— 请截「Portfolio Detail」整个视窗"; return out; }
+    // 卖出表到它自己的「Page No」为止（下面的股价跑马灯不读）
+    const sellEnd = (lines.filter(L => L.y > sell.y + 10 && /\bPage\b/i.test(L.s)).sort((a, b) => a.y - b.y)[0] || { y: Infinity }).y;
     // 户口号码（主视窗的 Account No.，有时候被挡住 -> 读不到就以选的为准）
     for (const L of lines) { const m = L.s.match(/\b(\d[A-Z]{2}\d{4})\s*\(/); if (m) { out.acctRead = m[1]; break; } }
     const norm = x => String(x || "").replace(/\s+/g, "").toUpperCase();
@@ -5665,33 +5673,41 @@ async function shotRead(worker, file, acct) {
       out.reject = `图上的户口号码是 ${out.acctRead}，跟你选的 ${acct.accountNo || "（这个户口没填号码）"} 不一样，这张整张不导入`;
       return out;
     }
-    // 股名、代号：视窗标题「Portfolio Detail - JCY.KL (5161.KL)」。整张读不到（浅灰字、对比低）-> 把标题那一条放大再读一次
-    let tm = null;
-    for (const L of lines) if ((tm = L.s.match(SHOT_TITLE))) break;
-    if (!tm) {
-      const x = Math.max(0, Math.round(buy.x - 10)), y = Math.max(0, Math.round(buy.y - 50));
-      const w = Math.min(700, bmp.width - x), h = Math.min(26, bmp.height - y);
-      if (w > 0 && h > 0) {
-        await worker.setParameters({ tessedit_pageseg_mode: "7" });
-        const r = await worker.recognize(shotCanvas(bmp, [x, y, w, h], 4));
-        tm = String(r.data.text || "").replace(/\s+/g, " ").match(SHOT_TITLE);
-      }
+    // 股名、代号：视窗标题「Portfolio Detail - JCY.KL (5161.KL)」，浅灰字、对比低 -> 把标题那一条放大，3 倍、4 倍各读一次（V3-21）
+    //   股名两次读到一样才算读到（KOPI.KL 会被读成 KOPLKL）；读不准 -> 用代号配 Ptracker 已有的股票，配不上让 Dallen 自己选 / 自己打名字，
+    //   不准用读错的名字建新股票。代号也是两次一样才拿来自动配对；一次都读不到 -> 整张拒绝
+    const tx = Math.max(0, Math.round(buy.x - 10)), ty = Math.max(0, Math.round(buy.y - 50));
+    const tw = Math.min(700, bmp.width - tx), th = Math.min(26, bmp.height - ty);
+    const reads = [];
+    if (tw > 0 && th > 0) for (const sc of [3, 4]) {
+      await worker.setParameters({ tessedit_pageseg_mode: "7" });
+      const r = await worker.recognize(shotCanvas(bmp, [tx, ty, tw, th], sc));
+      reads.push(String(r.data.text || "").replace(/\s+/g, " "));
     }
-    if (!tm) { out.reject = "读不到股名（视窗标题「Portfolio Detail - 股名.KL (代号.KL)」）—— 请把标题也截进去"; return out; }
-    out.name = tm[1]; out.code = tm[2];
+    const mainTitle = (lines.find(L => /Portfolio\s*Detail/i.test(L.s)) || { s: "" }).s;
+    const nameOf = t => (String(t).match(/Portfolio\s*Detail\s*[-–—]\s*([A-Z0-9&\-]+)\.KL\s*\(/) || [])[1] || "";
+    const codeOf = t => (String(t).match(/\(\s*(\d{4}[0-9A-Z]{0,3})\.KL\s*\)/) || [])[1] || "";
+    const [n1, n2] = [nameOf(reads[0] || ""), nameOf(reads[1] || "")], [c1, c2] = [codeOf(reads[0] || ""), codeOf(reads[1] || "")];
+    out.name = n1 && n1 === n2 ? n1 : "";
+    out.code = c1 && c1 === c2 ? c1 : "";
+    out.codeSeen = c1 || c2 || codeOf(mainTitle);
+    out.titleSeen = (reads.find(t => /Portfolio/i.test(t)) || mainTitle).replace(/^.*?Portfolio\s*Detail\s*[-–—]?\s*/i, "").trim().slice(0, 40);
+    if (!out.codeSeen) { out.reject = "读不到股票代号（视窗标题「Portfolio Detail - 股名.KL (代号.KL)」）—— 请把标题也截进去"; return out; }
+    out.gk = out.name || "#" + (out.code || out.codeSeen);   // 分组：读到的股名；读不准就用代号
     // 日期、时间不参与「价格 × 股数 ± Trans Fee」的核对，读错了别的检查挡不到 -> 换一个放大倍数再读一次，两次读到的不一样就挡下
     // （第二次读不到不算不一样；只有读到另一个日期 / 时间才挡）
     const again = await shotLines(worker, bmp, shotScale(bmp) * 0.8);
     // 每一行交易：在 Buy 下面的是买入表，在 Sell 下面的是卖出表
     const today = shotLocalToday();
     for (const L of lines) {
-      if (L.y <= buy.y + 3 || Math.abs(L.y - sell.y) < 5) continue;
+      if (L.y <= buy.y + 3 || Math.abs(L.y - sell.y) < 5 || L.y >= sellEnd - 3) continue;
       if (/Page|Check\s*All|OrdNo|Total\s*Value/i.test(L.s)) continue;   // 页码、表头
       const toks = L.toks;
       const dm = L.s.match(/\b(\d{4})-(\d{2})-(\d{2})\b/), tmm = L.s.match(/\b(\d{1,2}):(\d{2}):(\d{2})\s*([AP]M)\b/i);
       const ai = toks.findIndex(t => /^(BUY|SELL)$/.test(t));
       if (!dm && !tmm && ai < 0 && toks.filter(t => SHOT_NUM.test(t)).length < 3) continue;   // 不是交易行
-      const row = { shot: out, name: out.name, code: out.code, table: L.y > sell.y ? "sell" : "buy", raw: L.s, bad: "" };
+      const row = { shot: out, name: out.name, code: out.code, codeSeen: out.codeSeen, titleSeen: out.titleSeen, gk: out.gk,
+        table: L.y > sell.y ? "sell" : "buy", raw: L.s, bad: "" };
       const bad = [];
       row.date = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : "";
       if (!row.date || isNaN(Date.parse(row.date)) || new Date(row.date).toISOString().slice(0, 10) !== row.date) bad.push("日期读不到");
@@ -5752,7 +5768,7 @@ async function shotPicked(files) {
   let dup = 0;
   for (const sh of shots) if (!sh.reject) for (const r of sh.rows) {
     if (!r.bad) {
-      const k = [r.name, r.date, r.time, r.type, r.price, r.qty].join("|");
+      const k = [r.gk, r.date, r.time, r.type, r.price, r.qty].join("|");
       if (seen.has(k)) { dup++; continue; }
       seen.add(k);
     }
@@ -5763,12 +5779,16 @@ async function shotPicked(files) {
   document.getElementById("shot-modal").classList.add("show");
 }
 const shotNote = r => `券商 ${r.date} ${r.time}`;
-// 截图的股名 -> Ptracker 的股名：已经有这个名字 / 之前配对过（跟 APEX 单据共用配对）/ 代号一样；名字一样但代号不一样 -> 要他自己配
+// 截图的股名 -> Ptracker 的股名：Dallen 这次选的 / 已经有这个名字或之前配对过（跟 APEX 单据共用）/ 代号一样（只有一支）。
+// 名字一样但代号不一样 -> 要他自己配。股名、代号都只用两次读到一样的（V3-21）
 function shotTicker(r) {
-  const S = shotState, code = normalizeSymbol(r.code || "");
-  if (S.map[r.name] && S.map[r.name].ticker) return S.map[r.name].ticker;
-  const known = apexKnownTicker(r.name);
-  if (known) return db.symbols[known] && code && normalizeSymbol(String(db.symbols[known])) !== code ? null : known;
+  const S = shotState, m = S.map[r.gk];
+  if (m) return m.isNew ? (SHOT_NEWNAME.test(m.ticker || "") && SHOT_CODE.test(m.code || "") ? m.ticker : null) : (m.ticker || null);
+  const code = r.code ? normalizeSymbol(r.code) : "";
+  if (r.name) {
+    const known = apexKnownTicker(r.name);
+    if (known) return db.symbols[known] && code && normalizeSymbol(String(db.symbols[known])) !== code ? null : known;
+  }
   const byCode = code ? Object.keys(db.symbols).filter(t => normalizeSymbol(String(db.symbols[t] || "")) === code) : [];
   return byCode.length === 1 ? byCode[0] : null;
 }
@@ -5825,21 +5845,24 @@ function shotRender() {
   const S = shotState, acct = S.acct;
   const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const tickers = [...new Set([...Object.keys(db.symbols), ...db.transactions.map(t => t.ticker)])].sort();
-  const names = [...new Set(S.rows.map(r => r.name))].sort();
-  S.names = names;
+  const groups = [...new Set(S.rows.map(r => r.gk))].sort();
+  S.groups = groups;
   let html = S.rows.length ? "" : `<tr><td class="empty" colspan="11">没有读到可以用的交易</td></tr>`;
-  names.forEach((name, ni) => {
-    const rs = S.rows.filter(r => r.name === name).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+  groups.forEach((gk, ni) => {
+    const rs = S.rows.filter(r => r.gk === gk).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
     const ok = rs.filter(r => !r.bad);
     const bq = ok.filter(r => r.type === "buy").reduce((a, r) => a + r.qty, 0), sq = ok.filter(r => r.type === "sell").reduce((a, r) => a + r.qty, 0);
-    const code = (rs.find(r => r.code) || {}).code || "";
-    const tk = (ok.find(r => r.ticker) || {}).ticker || shotTicker({ name, code });
-    let head = `<b>${esc(name)}</b>${code ? `（${esc(code)}）` : ""}`;
-    if (!tk) {   // Ptracker 没有这支：配对一次，下次不再问（跟 APEX 单据共用）
-      const m = S.map[name] || {};
+    const g0 = rs[0], name = g0.name, code = g0.code;
+    const tk = shotTicker(g0), m = S.map[gk];
+    let head = name ? `<b>${esc(name)}</b>` : `<b class="neg">股名读不准</b>（标题读到「${esc(g0.titleSeen || "?")}」）`;
+    head += code ? `（${esc(code)}）` : `（代号读到 ${esc(g0.codeSeen)}，两次读的不一样）`;
+    if (!tk || (m && m.isNew)) {   // Ptracker 没有这支 / 股名读不准：Dallen 自己配一次（读到的股名两次一样才记住，下次不再问）
       head += ` → <select onchange="shotMapPick(${ni}, this.value)"><option value="">— 选 Ptracker 的股票 —</option>
-        ${tickers.map(t => `<option value="${esc(t)}" ${m.ticker === t && !m.isNew ? "selected" : ""}>${esc(t)}</option>`).join("")}
-        <option value="__new" ${m.isNew ? "selected" : ""}>＋ 新股票（就叫 ${esc(name)}${code ? `，代码 ${esc(code)}` : ""}）</option></select>`;
+        ${tickers.map(t => `<option value="${esc(t)}" ${m && m.ticker === t && !m.isNew ? "selected" : ""}>${esc(t)}</option>`).join("")}
+        <option value="__new" ${m && m.isNew ? "selected" : ""}>＋ 新股票（名字、代号请对截图确认）</option></select>`;
+      if (m && m.isNew) head += ` 名字 <input type="text" style="width:120px;min-width:0" placeholder="例如 KOPI" value="${esc(m.ticker || "")}" onchange="shotMapNew(${ni}, 'ticker', this.value)">`
+        + ` 代号 <input type="text" style="width:80px;min-width:0" placeholder="例如 0338" value="${esc(m.code || "")}" onchange="shotMapNew(${ni}, 'code', this.value)">`
+        + (tk ? "" : ` <span class="neg">名字（英文字母 / 数字）、代号（4 位数字开头）都要填</span>`);
     } else if (tk !== name) head += ` → Ptracker 的 <b>${esc(tk)}</b>`;
     head += ` · 截图上买 ${bq.toLocaleString()} 股、卖 ${sq.toLocaleString()} 股、剩 ${(bq - sq).toLocaleString()} 股`;
     if (tk) head += ` · <span id="shot-pl-${ni}"></span>`;
@@ -5877,21 +5900,27 @@ function shotCount() {
   let pos;
   try { db.transactions = keep.concat(picked.map(shotTx)); pos = computePortfolio().pos; }
   finally { db.transactions = keep; }
-  S.names.forEach((name, ni) => {
+  S.groups.forEach((gk, ni) => {
     const el = document.getElementById("shot-pl-" + ni);
     if (!el) return;
-    const tk = (S.rows.find(r => r.name === name && r.ticker) || {}).ticker || shotTicker({ name, code: (S.rows.find(r => r.name === name && r.code) || {}).code });
+    const tk = shotTicker(S.rows.find(r => r.gk === gk));
     const p = tk && pos[posKeyOf(S.acct.clientId, S.acct.id, tk)];
     const v = p ? p.realized : 0;
     el.innerHTML = `导入後已实现盈亏 <b class="${v < 0 ? "neg" : "pos"}">${v < 0 ? "−" : ""}${CCY} ${fmtN(Math.abs(v))}</b>`;
   });
 }
 function shotMapPick(ni, v) {
-  const S = shotState, name = S.names[ni];
-  const code = (S.rows.find(r => r.name === name && r.code) || {}).code || "";
-  if (!v) delete S.map[name];
-  else if (v === "__new") S.map[name] = { isNew: true, ticker: name, code };   // 新股票：名字用截图的股名，代号照标题，抓得到价
-  else S.map[name] = { ticker: v };
+  const S = shotState, gk = S.groups[ni], g0 = S.rows.find(r => r.gk === gk);
+  if (!v) delete S.map[gk];
+  // 新股票：名字、代号只先填两次读到一样的；读不准的留空，Dallen 对截图自己打（不准用读错的名字建新股票）
+  else if (v === "__new") S.map[gk] = { isNew: true, ticker: g0.name || "", code: g0.code || "" };
+  else S.map[gk] = { ticker: v };
+  shotEval();
+}
+function shotMapNew(ni, field, v) {
+  const S = shotState, m = S.map[S.groups[ni]];
+  if (!m || !m.isNew) return;
+  m[field] = field === "code" ? String(v || "").trim().toUpperCase().replace(/\.KL$/, "") : String(v || "").trim().toUpperCase();
   shotEval();
 }
 function closeShots() { document.getElementById("shot-modal").classList.remove("show"); shotState = null; }
@@ -5910,10 +5939,11 @@ function importShots() {
   }
   for (const r of picked) db.transactions.push(shotTx(r));
   // 记住股名配对（下次不再问）；新股票的代码存进 db.symbols，不然抓不到价
-  for (const [name, m] of Object.entries(S.map)) {
-    if (!m.ticker || !picked.some(r => r.name === name)) continue;
-    if (m.isNew) { if (m.code && !db.symbols[name]) db.symbols[name] = normalizeSymbol(m.code); }
-    else if (m.ticker !== name) db.settings[`apexname:${name}|${m.ticker}`] = 1;
+  for (const [gk, m] of Object.entries(S.map)) {
+    const g0 = S.rows.find(r => r.gk === gk), tk = g0 && shotTicker(g0);
+    if (!tk || !picked.some(r => r.gk === gk)) continue;
+    if (m.isNew) { if (m.code && !db.symbols[tk]) db.symbols[tk] = normalizeSymbol(m.code); }
+    else if (g0.name && tk !== g0.name) db.settings[`apexname:${g0.name}|${tk}`] = 1;   // 只记两次读到一样的股名
   }
   save();
   if (fastShown) return;
