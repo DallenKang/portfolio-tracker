@@ -2034,6 +2034,11 @@ function recordSnapshots(forDate) {
   return changed;
 }
 const clientById = id => db.clients.find(c => c.id === id);
+// 列投资者一律照名字 A→Z（2026-12-05 Dallen：照先来後到排很乱）。只排显示，db.clients 本身的顺序不动
+// （持仓页、月结单下拉本来就是这样排）。合并的「并回哪一位」照记录多少排，是故意的，不用这个。
+const byClientName = (a, b) => ((a && a.name) || "").localeCompare((b && b.name) || "");
+const clientsSorted = () => db.clients.slice().sort(byClientName);
+const acctsByClientName = list => list.slice().sort((x, y) => byClientName(clientById(x.clientId), clientById(y.clientId)));
 const clientLabel = c => c ? (c.code ? `[${c.code}] ${c.name}` : c.name) : "?";
 // 下拉选单用：账号搬到户口之後，两位同名的投资者在下拉里会长得一模一样。
 // 不自动合并同名的人 —— 同名不一定同人，只有使用者能判断。
@@ -2375,12 +2380,12 @@ function renderAll() {
   const filterSel = document.getElementById("clientFilter");
   const prevFilter = filterSel.value || "all";
   filterSel.innerHTML = `<option value="all">全部投资者 All Investors</option>` +
-    db.clients.map(c => `<option value="${c.id}">${clientLabel(c)}</option>`).join("");
+    clientsSorted().map(c => `<option value="${c.id}">${clientLabel(c)}</option>`).join("");
   filterSel.value = [...filterSel.options].some(o => o.value === prevFilter) ? prevFilter : "all";
   if (viewerRole === "client" && db.clients.length) filterSel.value = db.clients[0].id; // 投资者只能看自己
 
   // 投资者下拉
-  const clientOpts = db.clients.map(c => `<option value="${c.id}">${clientPickLabel(c)}</option>`).join("");
+  const clientOpts = clientsSorted().map(c => `<option value="${c.id}">${clientPickLabel(c)}</option>`).join("");
   const tSel = document.getElementById("t-client"), vSel = document.getElementById("v-client"), cfSel = document.getElementById("cf-client");
   const tPrev = tSel.value, vPrev = vSel.value, cfPrev = cfSel.value;
   tSel.innerHTML = clientOpts || "<option value=''>请先添加投资者</option>";
@@ -2394,7 +2399,7 @@ function renderAll() {
   // 户口管理表单的投资者下拉（投资者模式只有自己一个，直接锁住）
   const aSel = document.getElementById("a-client");
   const aPrev = aSel.value;
-  aSel.innerHTML = db.clients.map(c => `<option value="${c.id}">${clientLabel(c)}</option>`).join("")
+  aSel.innerHTML = clientsSorted().map(c => `<option value="${c.id}">${clientLabel(c)}</option>`).join("")
                    || "<option value=''>请先添加投资者</option>";
   if ([...aSel.options].some(o => o.value === aPrev)) aSel.value = aPrev;
   else if (filterSel.value !== "all") aSel.value = filterSel.value;
@@ -2412,8 +2417,8 @@ function renderAll() {
   // 户口筛选【跟着券商串联】：选了 CGS，这里就只出现 CGS 的户口
   const acctSel = document.getElementById("accountFilter");
   const acctPrev = acctSel.value;
-  const acctList = db.accounts.filter(a => matchClientFilter(a.clientId)
-    && (brSel.value === "all" || acctBroker(a) === brSel.value));
+  const acctList = acctsByClientName(db.accounts.filter(a => matchClientFilter(a.clientId)
+    && (brSel.value === "all" || acctBroker(a) === brSel.value)));
   acctSel.innerHTML = `<option value="all">全部户口 All Accounts</option>` +
     acctList.map(a => `<option value="${a.id}">${acctLabel(a)}${filterSel.value === "all" ? " · " + clientLabel(clientById(a.clientId)) : ""}</option>`).join("");
   acctSel.value = [...acctSel.options].some(o => o.value === acctPrev) ? acctPrev : "all";
@@ -2452,7 +2457,7 @@ function renderAll() {
   let cBodyHtml = db.clients.length ? "" : `<tr><td class="empty" colspan="7">还没有投资者，先在上面添加</td></tr>`;
   const acctTx = {};
   db.transactions.forEach(t => acctTx[t.accountId] = (acctTx[t.accountId] || 0) + 1);
-  for (const c of db.clients) {
+  for (const c of clientsSorted()) {
     const accts = accountsForClient(c.id);
     cBodyHtml += `<tr><td><b>${c.code || "-"}</b></td><td><b>${c.name}</b></td><td>${c.email || "-"}</td><td>${c.phone || "-"}</td>
       <td>${accts.length ? `<span class="hint">${accts.length} 个户口</span>` : `<span class="hint" style="color:var(--gold)">还没有户口</span>`}</td>
@@ -2769,7 +2774,7 @@ function renderAll() {
   // 各投资者摘要
   const dcBody = document.getElementById("d-client-body");
   let dcBodyHtml = db.clients.length ? "" : `<tr><td class="empty" colspan="6">还没有投资者</td></tr>`;
-  for (const c of db.clients) {
+  for (const c of clientsSorted()) {
     if (!matchFilter(c.id)) continue;
     let cost = 0, realized = 0, divs = 0, brk = 0;
     for (const p of Object.values(pos)) if (p.clientId === c.id) { cost += p.cost; realized += p.realized; }
@@ -2828,7 +2833,7 @@ function renderStaffForm() {
   const wrap = document.getElementById("s-clients");
   const picked = new Set([...wrap.querySelectorAll("input:checked")].map(cb => cb.value)); // 重画时保留已勾的
   wrap.innerHTML = db.clients.length
-    ? db.clients.map(c => `<label><input type="checkbox" value="${c.id}"${picked.has(c.id) ? " checked" : ""}>${clientLabel(c)}</label>`).join("")
+    ? clientsSorted().map(c => `<label><input type="checkbox" value="${c.id}"${picked.has(c.id) ? " checked" : ""}>${clientLabel(c)}</label>`).join("")
     : `<span class="hint">还没有投资者</span>`;
 }
 function saveStaff() {
@@ -3076,7 +3081,7 @@ function delAccount(id) {
 function renderAccountsTable() {
   const body = document.getElementById("a-body");
   if (!body) return;
-  const rows = db.accounts.filter(a => matchClientFilter(a.clientId));
+  const rows = acctsByClientName(db.accounts.filter(a => matchClientFilter(a.clientId)));
   let bodyHtml = rows.length ? "" : `<tr><td class="empty" colspan="7">还没有股票户口。加一个（如 APEX / CGS）才能记交易。</td></tr>`;
   for (const a of rows) {
     const n = db.transactions.filter(t => t.accountId === a.id).length;
@@ -3107,7 +3112,7 @@ function fillAccountSelects() {
   if (ss) {
     const prev = ss.value, esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
     ss.innerHTML = `<option value="">— 截图是哪个户口？（单据 PDF 不用选）—</option>`
-      + db.clients.map(c => accountsForClient(c.id).map(a => `<option value="${a.id}">${esc(clientLabel(c))} · ${esc(acctLabel(a))}</option>`).join("")).join("");
+      + clientsSorted().map(c => accountsForClient(c.id).map(a => `<option value="${a.id}">${esc(clientLabel(c))} · ${esc(acctLabel(a))}</option>`).join("")).join("");
     if (prev && accountById(prev)) ss.value = prev;
   }
 }
