@@ -5644,7 +5644,7 @@ async function shotLines(worker, bmp, scale) {
   const r = await worker.recognize(shotCanvas(bmp, null, scale), {}, { blocks: true, text: false });
   const words = [];
   for (const b of r.data.blocks || []) for (const pg of b.paragraphs) for (const l of pg.lines) for (const w of l.words)
-    words.push({ t: w.text, x: w.bbox.x0 / scale, y: (w.bbox.y0 + w.bbox.y1) / 2 / scale, h: (w.bbox.y1 - w.bbox.y0) / scale });
+    words.push({ t: w.text, x: w.bbox.x0 / scale, x1: w.bbox.x1 / scale, y: (w.bbox.y0 + w.bbox.y1) / 2 / scale, h: (w.bbox.y1 - w.bbox.y0) / scale });
   words.sort((a, b) => a.y - b.y);
   // 同一行：跟这一行目前的平均高度差不到字高的六成（行距大约是字高的两倍，不会把上下两行并在一起）
   const hs = words.map(w => w.h).sort((a, b) => a - b), tol = Math.max(4, 0.6 * (hs[hs.length >> 1] || 10));
@@ -5732,16 +5732,47 @@ async function shotRead(worker, file, acct, progress) {
     const k = 10.5 / u;
     // Buy / Sell 标签（V3-21）：大小写都可以，但只认表外面、视窗左边那个 —— 交易行（有日期 / 时间 / 三个以上数字）里的 BUY / SELL 绝不能当标签
     const isRowLine = L => /\b\d{4}-\d{2}-\d{2}\b/.test(L.s) || /\b\d{1,2}:\d{2}:\d{2}\s*[AP]M\b/i.test(L.s) || L.toks.filter(t => SHOT_NUM.test(t)).length >= 3;
-    const labelWords = re => lines.filter(L => !isRowLine(L)).flatMap(L => L.w).filter(w => re.test(w.t));
+    // 表头行（V3-24）：整张读里认得出 Date 跟 Time、Price、Qty、Trans Fee、Total Value 至少 5 栏的行。
+    // 两条、Date 栏对齐（差不到 1u）、上下隔开 -> 上面那条 = 买入表、下面那条 = 卖出表（跟 Buy / Sell 标签两条路互补）
+    const HK = ["date", "time", "price", "qty", "fee", "total"];
+    const hdrs = lines.map(L => ({ L, X: shotHeaderX(L.w) })).filter(h => h.X.date != null && HK.filter(q => h.X[q] != null).length >= 5).sort((a, b) => a.L.y - b.L.y);
+    let hdB = null, hdS = null;
+    for (let i = 0; i < hdrs.length && !hdB; i++) {
+      const j = hdrs.findIndex((h, jj) => jj > i && h.L.y > hdrs[i].L.y + 3 * u && Math.abs(h.X.date - hdrs[i].X.date) < u);
+      if (j >= 0) { hdB = hdrs[i]; hdS = hdrs[j]; }
+    }
+    // Portfolio Detail 视窗的左右（V3-24）：截图带到旁边主视窗的字，跟 Buy 那一排同高度会被并成一行（多了几个数字 -> 被当成交易行，标签就找不到）。
+    // 找标签、找 Page No 只看视窗里面的字：左 = 表头 Del 栏往左 1u；右 = 「Check All (Buy) / (Sell)」的右边，读不到就 Sett Mode 往右 12u。
+    // 两条表头找不到就不切（跟以前一样）。户口号码在主视窗，照旧看整张。
+    let xL = null, xR = null;
+    if (hdB) {
+      if (hdB.X.del != null) xL = hdB.X.del - u;
+      const ck = lines.filter(L => L.y > hdB.L.y - 5 * u && L.y < hdS.L.y).flatMap(L => L.w).filter(w => /^\((buy|sell)\)$/i.test(w.t));
+      xR = ck.length ? Math.max(...ck.map(w => w.x1)) + 0.5 * u : hdB.X.sett != null ? hdB.X.sett + 12 * u : null;
+    }
+    const wlines = lines.map(L => {
+      if (xL == null && xR == null) return L;
+      const w = L.w.filter(x => (xL == null || x.x >= xL) && (xR == null || x.x <= xR));
+      return { y: L.y, w, toks: w.map(x => x.t), s: w.map(x => x.t).join(" ") };
+    }).filter(L => L.w.length);
+    const labelWords = re => wlines.filter(L => !isRowLine(L)).flatMap(L => L.w).filter(w => re.test(w.t));
     // 左边的「Buy」「Sell」标签读不到（萤幕放大後粗体字会读成 gy 之类）-> 用同一排右边的「Check All (Buy)」「(Sell)」定位置：
     // 这两个按钮只在标签那一排，交易行的动作字没有括号，不会被当成标签；一样要上下对齐、Sell 在下面
     const below = (re, top) => top && labelWords(re).filter(w => Math.abs(w.x - top.x) <= 4 * u && w.y > top.y + u).sort((a, b) => a.y - b.y)[0];
     const bL = labelWords(/^buy$/i).sort((a, b) => a.x - b.x)[0], bR = labelWords(/^\(buy\)$/i).sort((a, b) => b.x - a.x)[0];
     const sL = below(/^sell$/i, bL), sR = below(/^\(sell\)$/i, bR);
-    const buyY = bL ? bL.y : bR && bR.y, sellY = sL ? sL.y : sR && sR.y;
-    if (buyY == null || sellY == null || sellY <= buyY + u || (bL && bR && Math.abs(bL.y - bR.y) > u)) { out.reject = "看不出买入（Buy）、卖出（Sell）两个表在哪里 —— 请截「Portfolio Detail」整个视窗"; return out; }
+    let buyY = bL ? bL.y : bR && bR.y, sellY = sL ? sL.y : sR && sR.y;
+    const labelsOk = !(buyY == null || sellY == null || sellY <= buyY + u || (bL && bR && Math.abs(bL.y - bR.y) > u));
+    // 两条路都找得到 -> 位置要对得上（表头在标签下面 0.8～5 个字高），对不上整张拒绝
+    const under = (h, y) => h.L.y > y + 0.8 * u && h.L.y < y + 5 * u;
+    if (labelsOk && hdB && !(under(hdB, buyY) && under(hdS, sellY))) { out.reject = "Buy / Sell 标签跟表头的位置对不上，看不准两个表在哪里 —— 请截「Portfolio Detail」整个视窗"; return out; }
+    const useHdr = !labelsOk;
+    if (useHdr) {   // 标签找不到 -> 用两条表头；表头也找不到 / 只找到一条（可能少了卖出表）-> 整张拒绝
+      if (!hdB) { out.reject = "看不出买入（Buy）、卖出（Sell）两个表在哪里 —— 请截「Portfolio Detail」整个视窗"; return out; }
+      buyY = hdB.L.y - 2.8 * u; sellY = hdS.L.y - 2.8 * u;   // 标签大约在表头上面 2.8 个字高（标题、户口号码照这个位置找）
+    }
     // 视窗左边：Buy 标签的 x；读不到就用表头第一栏「Del」的 x
-    const hl0 = lines.find(L => L.y > buyY + 0.8 * u && L.y < buyY + 5 * u && L.w.length >= 4);
+    const hl0 = useHdr ? hdB.L : lines.find(L => L.y > buyY + 0.8 * u && L.y < buyY + 5 * u && L.w.length >= 4);
     const delW = hl0 && hl0.w.find(w => /^del$/i.test(w.t));
     const buy = { x: bL ? bL.x : delW ? delW.x : 0, y: buyY }, sell = { y: sellY };
     // 户口号码（主视窗的 Account No.）：格式固定是「数字 + 两个英文字母 + 四个数字」（例如 3AB1234）。
@@ -5753,12 +5784,24 @@ async function shotRead(worker, file, acct, progress) {
       const v = t.toUpperCase().split("").map((ch, i) => (i === 1 || i === 2 ? toLetter[ch] || ch : toDigit[ch] || ch)).join("");
       return /^\d[A-Z]{2}\d{4}$/.test(v) ? v : "";
     };
+    let acctAt = null;
     for (const L of lines) {
       if (L.y >= buyY - 4 * u) continue;   // 只看 Portfolio Detail 视窗上面（主视窗的 Account No.）
       const m = L.s.match(/(?:^|[^0-9A-Za-z])([0-9A-Za-z]{7})\s*\(/), v = m && fixAcct(m[1]);
-      if (v) { out.acctRead = v; break; }
+      if (v) { out.acctRead = v; acctAt = { y: L.y, x: (L.w.find(w => w.t.includes(m[1])) || L.w[0]).x }; break; }
     }
     const norm = x => String(x || "").replace(/\s+/g, "").toUpperCase();
+    // 整张读到的号码跟选的不一样 -> 先把号码那一格放大，4 / 3 / 5 倍各读一次再比（V3-24：整张读把号码里的 6 读成 5，
+    // 整张被当成选错户口）。读得到的几次全部一样、至少两次，才换成这个号码；读不清楚就照整张读的（宁可拒绝，不能导错人）
+    if (out.acctRead && norm(out.acctRead) !== norm(acct.accountNo)) {
+      const abox = [Math.max(0, acctAt.x - 0.5 * u), Math.max(0, acctAt.y - 1.1 * u), 16 * u, 2.2 * u], got = [];
+      for (const sc of [4, 3, 5]) {
+        const t = (await recText(abox, sc * k, "7", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz()")).replace(/\s+/g, "");
+        const mm = t.match(/([0-9A-Za-z]{7})\(/), v = mm && fixAcct(mm[1]);
+        if (v) got.push(v);
+      }
+      if (got.length >= 2 && got.every(v => v === got[0])) out.acctRead = got[0];
+    }
     if (out.acctRead && norm(out.acctRead) !== norm(acct.accountNo)) {
       out.reject = `图上的户口号码是 ${out.acctRead}，跟你选的 ${acct.accountNo || "（这个户口没填号码）"} 不一样，这张整张不导入`;
       return out;
@@ -5767,7 +5810,7 @@ async function shotRead(worker, file, acct, progress) {
     // 股名的「I.」常被读成「L」（TOMEILKL、KOPLKL）-> 股票靠代号认；股名只拿来帮新股票先填名字
     const tl = lines.find(L => /Portfolio|Detail/i.test(L.s) && L.y < buy.y && L.y > buy.y - 7 * u);
     const ty = tl ? tl.y : buy.y - 3.8 * u, tx = Math.max(0, buy.x - u);
-    const tbox = [tx, Math.max(0, ty - 1.3 * u), Math.min(70 * u, bmp.width - tx), 2.6 * u];
+    const tbox = [tx, Math.max(0, ty - 1.3 * u), Math.min(70 * u, bmp.width - tx, xR != null ? xR + u - tx : Infinity), 2.6 * u];
     const titles = [];
     for (const sc of [4, 3, 5]) titles.push((await recText(tbox, sc * k, "7", "")).replace(/\s+/g, " ").trim());
     out.code = shotVote(titles.map(t => (t.match(/\(\s*(\d{4}[0-9A-Z]{0,3})\.KL\s*\)/) || [])[1] || ""));
@@ -5775,8 +5818,8 @@ async function shotRead(worker, file, acct, progress) {
     out.titleSeen = (titles.find(t => /Portfolio/i.test(t)) || "").replace(/^.*?Portfolio\s*Detail\s*[-–—]?\s*/i, "").slice(0, 40);
     if (!out.code) { out.reject = "读不清楚股票代号（视窗标题「Portfolio Detail - 股名.KL (代号.KL)」）—— 请把标题也截进去"; return out; }
     // 表头：Buy 标签下面那一条单独读，照栏位顺序认出每一栏的 x
-    const hl = lines.find(L => L.y > buy.y + 0.8 * u && L.y < buy.y + 5 * u && L.w.length >= 4);
-    const hy = hl ? hl.y : buy.y + 2.8 * u, hx0 = Math.max(0, buy.x - 1.5 * u), hbox = [hx0, hy - 1.3 * u, bmp.width - hx0, 2.6 * u];
+    const hl = useHdr ? hdB.L : lines.find(L => L.y > buy.y + 0.8 * u && L.y < buy.y + 5 * u && L.w.length >= 4);
+    const hy = hl ? hl.y : buy.y + 2.8 * u, hx0 = Math.max(0, buy.x - 1.5 * u), hbox = [hx0, hy - 1.3 * u, (xR != null ? Math.min(bmp.width, xR + u) : bmp.width) - hx0, 2.6 * u];
     await worker.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "" });
     const hr = await worker.recognize(shotCanvas(bmp, hbox, 3 * k), {}, { blocks: true, text: false });
     const hw = [];
@@ -5786,10 +5829,13 @@ async function shotRead(worker, file, acct, progress) {
     const miss = Object.keys(SHOT_HDR_NEED).filter(q => X[q] == null);
     if (miss.length) { out.reject = `认不出表头的「${miss.map(q => SHOT_HDR_NEED[q]).join("、")}」栏 —— 请截「Portfolio Detail」整个视窗，表头要完整`; return out; }
     // 两个表的范围：表头下面到它自己的「Page No」上面（卖出表下面的股价跑马灯不读）
-    const pages = lines.filter(L => /\bPage\b/i.test(L.s)).map(L => L.y).sort((a, b) => a - b);
+    // 「Page No」有时读成连在一起的「PageNo:」（V3-24 Dallen 的真图）-> 认不出就会把卖出表一路算到图片最底，连视窗外的线也当成一行
+    const pages = wlines.filter(L => /\bPage\s*No/i.test(L.s)).map(L => L.y).sort((a, b) => a - b);
     const shy = sell.y + (hy - buy.y);
     const tables = [["buy", hy + 0.9 * u, (pages.find(y => y > hy && y < sell.y) || sell.y - 1.5 * u) - 0.8 * u],
-                    ["sell", shy + 0.9 * u, (pages.find(y => y > shy) || bmp.height) - 0.8 * u]];
+                    // 卖出表的「Page No」读不到：以前就算到图片最底（V3-24 真图把视窗外的线当成一行）-> 改用买入表一样的高度
+                    // （两个表一样高：买入表到 Sell 标签上面 1.5u 为止，卖出表就到 Sell 标签往下同样距离）
+                    ["sell", shy + 0.9 * u, Math.min(bmp.height, pages.find(y => y > shy) || sell.y + (sell.y - buy.y) - 1.5 * u) - 0.8 * u]];
     const today = shotLocalToday();
     let rowNo = 0;
     for (const [table, y0, y1] of tables) {
@@ -6044,7 +6090,9 @@ function shotRender() {
     + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}。`
     + `<br>佣金、印花、清算照这个户口在 Ptracker 的设定算（跟手打一样）；截图的 Trans Fee、Total Value 只拿来核对价格、股数读得准不准，不会记进去。`
     + `<br><b>⚠️ 请跟券商画面的 TotalQtySold 对一下；有第 2 页（Page No）的要一起截。</b>`;
-  document.getElementById("shot-rejected").innerHTML = rej.map(x => `❌ ${esc(x.file)}：${esc(x.reject)}`).join("<br>");
+  document.getElementById("shot-rejected").innerHTML = rej.map(x => `❌ ${esc(x.file)}：${esc(x.reject)}`)
+    // V3-24：图上读不到户口号码（例如只截 Portfolio Detail 视窗）-> 以前静静以选的为准，现在写出来请他确认
+    .concat(S.shots.filter(x => !x.reject && !x.acctRead).map(x => `<span class="gold">⚠️ ${esc(x.file)}：这张图上没有户口号码，请确认是 ${esc(clientLabel(client))} · ${esc(acctLabel(acct))}</span>`)).join("<br>");
   shotCount();
 }
 // 打勾的笔数 + 每支股导入後 Ptracker 算出来的已实现盈亏（只算打勾的；用现有的 computePortfolio，不改它）
