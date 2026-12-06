@@ -680,7 +680,7 @@
   <!-- 上传 APEX 成交单（V3-15）：只有 owner 看得到；PDF 只在这台电脑读，不上传、不存档 -->
   <div class="form-card apex-only" id="apex-drop" ondragenter="apexDragIn(event)" ondragover="apexDragOver(event)" ondragleave="apexDragOut(event)" ondrop="apexDrop(event)">
     <div class="form-row" style="align-items:center">
-      <button class="action" onclick="document.getElementById('apex-file').click()">📄 Brokerage Upload</button>
+      <button class="action" title="也可以截图後直接 Ctrl+V" onclick="document.getElementById('apex-file').click()">📄 Brokerage Upload</button>
       <input type="file" id="apex-file" accept="application/pdf,.pdf,image/png,image/jpeg,.png,.jpg,.jpeg" multiple style="display:none" onchange="brokerPicked(this)">
       <select id="shot-acct" style="max-width:340px" title="上传券商截图前，先选这些截图是哪位投资者的哪个户口（APEX 单据 PDF 不用选）"></select>
       <span class="hint" id="apex-status" style="margin:0"></span>   <!-- 平常空着；读取中 / 整份拒绝的原因 / 已导入几笔 才显示（Dallen 11/25 要拿掉说明字） -->
@@ -844,6 +844,7 @@
       </table>
     </div>
     <div class="rc-btns">
+      <span class="hint" id="shot-status" style="margin:0 auto 0 0;align-self:center"></span>   <!-- 平常空着；预览开着再贴一张时才显示「读图中…」（V3-23） -->
       <button class="action ghost" onclick="closeShots()">取消</button>
       <button class="action success" id="shot-ok" onclick="importShots()">导入打勾的 0 笔</button>
     </div>
@@ -5851,36 +5852,75 @@ async function shotRead(worker, file, acct, progress) {
     return out;
   } finally { if (bmp.close) bmp.close(); }
 }
-async function shotPicked(files) {
+let shotBusy = false;   // 读图中：再放 / 再贴要等读完（两份读图同时跑会抢电脑，结果也会乱）
+// add = true（V3-23）：预览开着时再贴一张 -> 加进同一批一起算（截图重叠、持仓、已导入过照样整批算），户口照这一批的
+async function shotPicked(files, add) {
   if (!isSuper || viewerRole === "client") return;
   const st = document.getElementById("apex-status");
-  const acct = accountById(document.getElementById("shot-acct").value);
+  const S0 = add && shotState ? shotState : null;
+  const say = t => { st.textContent = t; if (S0) document.getElementById("shot-status").textContent = t; };
+  const acct = S0 ? S0.acct : accountById(document.getElementById("shot-acct").value);
   if (!acct) { st.textContent = "⚠️ 上传截图前，先在旁边选这些截图是哪位投资者的哪个户口（什么都没存）"; alert("上传截图前，先在「Brokerage Upload」旁边选这些截图是哪位投资者的哪个户口。\n\n这次什么都没读、什么都没存。"); return; }
-  if (files.length > 40) { st.textContent = `⚠️ 一次最多 40 张（你放了 ${files.length} 张，什么都没存）`; return; }
-  st.textContent = "读图中…（第一次要下载读图工具，约 10 秒）";
-  let worker;
-  try { worker = await shotWorker(); }
-  catch (e) { st.textContent = "⚠️ 读图的工具载不到，请检查网络再试（什么都没存）"; alert("读图的工具载不到，请检查网络再试。什么都没存。"); return; }
-  const shots = [];
+  if (shotBusy) { say("⚠️ 还在读上一张，读完再放 / 再贴（这次什么都没读）"); return; }
+  if (files.length + (S0 ? S0.shots.length : 0) > 40) { say(`⚠️ 一次最多 40 张（${S0 ? `这一批已经有 ${S0.shots.length} 张，` : ""}你放了 ${files.length} 张，什么都没存）`); return; }
+  shotBusy = true;
+  if (S0) document.getElementById("shot-ok").disabled = true;   // 读完才能按导入
   try {
-    for (let i = 0; i < files.length; i++) {
-      st.textContent = `读图中… 第 ${i + 1} / ${files.length} 张`;
-      shots.push(await shotRead(worker, files[i], acct, n => { st.textContent = `读图中… 第 ${i + 1} / ${files.length} 张，第 ${n} 行`; }));
+    say("读图中…（第一次要下载读图工具，约 10 秒）");
+    let worker;
+    try { worker = await shotWorker(); }
+    catch (e) { say("⚠️ 读图的工具载不到，请检查网络再试（什么都没存）"); alert("读图的工具载不到，请检查网络再试。什么都没存。"); return; }
+    const shots = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        say(`读图中… 第 ${i + 1} / ${files.length} 张`);
+        shots.push(await shotRead(worker, files[i], acct, n => say(`读图中… 第 ${i + 1} / ${files.length} 张，第 ${n} 行`)));
+      }
+    } catch (e) {
+      say("⚠️ 读图途中出错，什么都没存：" + (e && e.message || e));
+      return;
+    } finally { try { await worker.terminate(); } catch (e) {} }
+    say("");
+    if (S0) {
+      if (shotState !== S0) return;   // 读的时候预览被取消 / 导入了 -> 这张不加
+      S0.shots.push(...shots);
+      for (const sh of shots) if (!sh.reject) for (const r of sh.rows) { r.i = S0.rows.length; S0.rows.push(r); }
+    } else {
+      const rows = [];
+      for (const sh of shots) if (!sh.reject) for (const r of sh.rows) { r.i = rows.length; rows.push(r); }
+      shotState = { acct, shots, rows, dup: 0, map: {} };
+      document.getElementById("shot-status").textContent = "";
     }
-  } catch (e) {
-    st.textContent = "⚠️ 读图途中出错，什么都没存：" + (e && e.message || e);
-    return;
-  } finally { try { await worker.terminate(); } catch (e) {} }
-  st.textContent = "";
-  const rows = [];
-  for (const sh of shots) if (!sh.reject) for (const r of sh.rows) { r.i = rows.length; rows.push(r); }
-  shotState = { acct, shots, rows, dup: 0, map: {} };
-  // Ptracker 没有这支（代号对不到）-> 预设选好「＋ 新股票」、代号填好；股名读得清楚才先填，读不清楚空着请 Dallen 打一次
-  for (const r of rows) if (!shotState.map[r.gk] && !shotAutoTicker(r) && !shotCodeMatches(r).length)
-    shotState.map[r.gk] = { isNew: true, ticker: (rows.find(x => x.gk === r.gk && x.name) || {}).name || "", code: r.code };
-  shotEval();
-  document.getElementById("shot-modal").classList.add("show");
+    const S = shotState, rows = S.rows;
+    // Ptracker 没有这支（代号对不到）-> 预设选好「＋ 新股票」、代号填好；股名读得清楚才先填，读不清楚空着请 Dallen 打一次
+    for (const r of rows) if (!S.map[r.gk] && !shotAutoTicker(r) && !shotCodeMatches(r).length)
+      S.map[r.gk] = { isNew: true, ticker: (rows.find(x => x.gk === r.gk && x.name) || {}).name || "", code: r.code };
+    shotEval();
+    document.getElementById("shot-modal").classList.add("show");
+  } finally {
+    shotBusy = false;
+    if (shotState && (!S0 || shotState === S0)) shotCount();   // 读完（出错也一样）才把导入按钮放回来：上面画预览时 shotBusy 还是 true
+  }
 }
+// V3-23：截图後直接 Ctrl+V（Win+Shift+S 截完不用先存档）。只在交易页（或截图预览开着时）、只有 super；
+// 游标在打字的格子里（交易表单、新股票名字框…）就不抢，照常贴文字；剪贴簿里不是 PNG / JPG（文字、PDF…）就不理。
+// 贴上的图没有档名 -> 叫「贴上的第 N 张」；一样只在这台电脑读，读完就丢。
+document.addEventListener("paste", e => {
+  if (!isSuper || viewerRole === "client") return;
+  const open = !!shotState && document.getElementById("shot-modal").classList.contains("show");
+  if (!open && !document.getElementById("tab-transactions").classList.contains("active")) return;
+  const t = e.target instanceof Element ? e.target : null;
+  if (t && (t.isContentEditable || t.tagName === "TEXTAREA"
+    || (t.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|file|image|range|color)$/i.test(t.type)))) return;
+  const imgs = Array.from((e.clipboardData && e.clipboardData.items) || [])
+    .filter(it => it.kind === "file" && /^image\/(png|jpeg)$/.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+  if (!imgs.length) return;
+  e.preventDefault();
+  const S = open ? shotState : null;
+  let n = S ? S.pasted || 0 : 0;
+  const files = imgs.map(f => new File([f], `贴上的第 ${++n} 张`, { type: f.type }));
+  shotPicked(files, !!S).then(() => { if (shotState && (!S || shotState === S)) shotState.pasted = Math.max(shotState.pasted || 0, n); });
+});
 const shotNote = r => `券商 ${r.date} ${r.time}`;
 const shotCodeMatches = r => { const code = normalizeSymbol(r.code || ""); return code ? Object.keys(db.symbols).filter(t => normalizeSymbol(String(db.symbols[t] || "")) === code) : []; };
 // 股票靠代号认（V3-22）：Ptracker 里代号一样的只有一支 -> 就是它；Ptracker 的旧股票没存代号的，才用读得清楚的股名（两次以上一样）
@@ -5959,6 +5999,8 @@ function shotRender() {
   const tickers = [...new Set([...Object.keys(db.symbols), ...db.transactions.map(t => t.ticker)])].sort();
   const groups = [...new Set(S.rows.map(r => r.gk))].sort();
   S.groups = groups;
+  // 重画（预览开着再贴一张、改新股票名字）不要把已经取消的勾勾重置（V3-23）：先记下这一批画过的勾勾
+  if (S.drawn) for (const r of S.rows) { const b = document.getElementById("shx-" + r.i); if (b) r.off = !b.checked; }
   let html = S.rows.length ? "" : `<tr><td class="empty" colspan="11">没有读到可以用的交易</td></tr>`;
   groups.forEach((gk, ni) => {
     const rs = S.rows.filter(r => r.gk === gk).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
@@ -5980,7 +6022,7 @@ function shotRender() {
     head += ` · 截图上买 ${bq.toLocaleString()} 股、卖 ${sq.toLocaleString()} 股、剩 ${(bq - sq).toLocaleString()} 股 · <span id="shot-pl-${ni}"></span>`;
     html += `<tr class="shot-grp"><td colspan="11">${head}</td></tr>`;
     for (const r of rs) {
-      const box = r.state === "ok" ? `<input type="checkbox" id="shx-${r.i}" checked onchange="shotCount()">` : "";
+      const box = r.state === "ok" ? `<input type="checkbox" id="shx-${r.i}"${r.off ? "" : " checked"} onchange="shotCount()">` : "";
       const n = (v, d) => (v == null || isNaN(v) ? "-" : d ? Number(v).toFixed(d) : fmtN(v));
       const st = (r.state === "ok" && r.pending ? `<span class="gold">填好名字就可导入</span>` : SHOT_STATE_TEXT[r.state])
         + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
@@ -5992,6 +6034,7 @@ function shotRender() {
     }
   });
   document.getElementById("shot-body").innerHTML = html;
+  S.drawn = true;
   const client = clientById(acct.clientId);
   document.getElementById("shot-title").textContent = `🖼️ 券商截图 · ${clientLabel(client)} · ${acctLabel(acct)}`;
   const c = k => S.rows.filter(r => r.state === k).length;
@@ -6010,7 +6053,7 @@ function shotCount() {
   const picked = S.rows.filter(r => { const b = document.getElementById("shx-" + r.i); return b && b.checked; });
   const pend = picked.some(r => r.pending), btn = document.getElementById("shot-ok");
   btn.textContent = pend ? "先填好新股票的名字（红框）" : `导入打勾的 ${picked.length} 笔`;
-  btn.disabled = pend;
+  btn.disabled = pend || shotBusy;
   const keep = db.transactions;
   let pos;
   try { db.transactions = keep.concat(picked.map(shotTx)); pos = computePortfolio().pos; }
@@ -6037,7 +6080,7 @@ function shotMapNew(ni, field, v) {
   m[field] = field === "code" ? String(v || "").trim().toUpperCase().replace(/\.KL$/, "") : String(v || "").trim().toUpperCase();
   shotEval();
 }
-function closeShots() { document.getElementById("shot-modal").classList.remove("show"); shotState = null; }
+function closeShots() { document.getElementById("shot-modal").classList.remove("show"); shotState = null; document.getElementById("shot-status").textContent = ""; }
 function importShots() {
   const S = shotState;
   if (!S) return;
