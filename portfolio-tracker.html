@@ -5216,7 +5216,8 @@ async function loadPdfJs() {   // 按了上传才载入，平常开网页不拖�
   lib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.mjs";
   return (pdfjsLib = lib);
 }
-const APEX_TRAN = /^[BS]\d{11}-\d+$/;   // B = 买、S = 卖；中间 6 位 = 交易日 yymmdd；每笔独一无二
+const APEX_TRAN = /^[BS]\d{6}[0-9A-Z]{5}-\d+$/;   // B = 买、S = 卖；接着 6 位 = 交易日 yymmdd；再 5 位英文字母或数字（V3-25：外国市场的单号中间有字母）；每笔独一无二
+const APEX_TRAN_LIKE = /^[BS][0-9A-Z]{11}-\d+$/;   // 长得像单号就当交易行，再用 APEX_TRAN 检查（日期那 6 位不是数字 -> 整份拒绝，讯息比较清楚）
 const APEX_FIX_DAYS = 10;   // APEX 更正 / 补记旧交易：单号日期最多比单据早 10 天（V3-19）
 const apexBase = tran => String(tran).replace(/-\d+$/, "");   // 单号底：B26010500123-1 / -2 / -3 是同一笔交易冲销再重记
 const apexIsNum = x => /^-?[\d,]+(\.\d+)?$/.test(x);
@@ -5251,10 +5252,13 @@ async function parseCon064r(buf) {
   const trades = [], blocks = [];
   let cur = null, block = [], grand = null;
   const seenNos = new Set();
+  // 「BS」栏（V3-25）：一般马股交易是 1；外国市场的交易是别的数字（12/4 单据看到 5）。照表头「BS」那个字的位置读
+  const bsHead = rows.map(r => r.find(t => t.s === "BS") && r.some(t => /^Tran No$/i.test(t.s)) ? r.find(t => t.s === "BS") : null).find(Boolean);
   for (const r of rows) {
     const toks = r.map(t => t.s);
-    const ti = toks.findIndex(t => APEX_TRAN.test(t));
+    const ti = toks.findIndex(t => APEX_TRAN_LIKE.test(t));
     if (ti >= 0) {
+      if (!APEX_TRAN.test(toks[ti])) throw new Error(`单号 ${toks[ti]} 看不懂（日期那 6 位不是数字），整份不导入`);
       // 每一段（到小计为止）的第一笔交易，同一行最左边一定要读到他的户口号码（V3-16）。
       // 以前读不到就沿用上一位：APEX 排版一动，别人的交易就算进 Ptracker 顾客的户口，小计 / 总计照样对得上，挡不到
       const hasNo = ti > 0 && r[0].x < 50;
@@ -5266,8 +5270,11 @@ async function parseCon064r(buf) {
       } else if (hasNo) throw new Error("一段交易中间换了户口号码却没有小计，看不懂这份单据，整份不导入");
       const rest = toks.slice(ti + 1), nums = rest.slice(1).filter(apexIsNum).map(apexNum);
       if (rest.length < 2 || nums.length < 5) throw new Error(`单号 ${toks[ti]} 那一行看不懂（栏位不齐）`);
+      const bsT = bsHead && r.find(c => Math.abs(c.x - bsHead.x) <= 10 && /^\d+$/.test(c.s));
+      if (!bsT) throw new Error(`单号 ${toks[ti]} 那一行读不到「BS」栏，看不懂这份单据，整份不导入`);
       const t = { client: cur, tran: toks[ti], type: toks[ti][0] === "B" ? "buy" : "sell", stock: rest[0],
         qty: nums.at(-5), price: nums.at(-4), sst: nums.at(-3), net: nums.at(-2), brokerage: nums.at(-1),
+        bs: Number(bsT.s),   // 1 = 一般马股交易；不是 1 的不能导入（V3-25）
         ictr: rest.find(x => x === "B" || x === "I") || "" };   // I = 网上下单、B = 经纪下单（只是参考）
       // V3-19：APEX 会在单据里更正旧交易（11/27 那份：先用负数冲销 11/26 的一笔，再分几笔重记）。只认这两种，其余看不懂的照旧整份拒绝：
       //   冲销行 = 股数、Net 是负数，佣金、SST 是负数或 0（没有一个是正的）；重记 / 补记行 = 数字正常，单号日期比单据早
@@ -5413,6 +5420,12 @@ function apexEval() {
   for (const r of S.rows) {
     r.ticker = null; r.state = ""; r.note = ""; r.manualId = null;
     r.day = r.fix === "late" ? r.origDate : date;   // 补记的那笔记在原交易日（V3-19）
+    // V3-25：BS 栏不是 1（外国市场等）-> 不是一般的马股交易，Ptracker 的费用规则（马股）不能套 -> 不能导入，列出来请他手动处理
+    if (r.bs !== 1) {
+      r.state = "foreign"; r.stamp = null; r.clearing = null;
+      r.note = `这笔不是一般的马股交易（单据 BS 栏 = ${r.bs}，单号 ${r.tran}），请对单据後手动处理`;
+      continue;
+    }
     if (!r.acct) { r.state = "dupacct"; continue; }
     r.ticker = apexKnownTicker(r.stock) || (S.map[r.stock] && S.map[r.stock].ticker) || null;
     // V3-19：APEX 更正旧交易（冲销、或跟冲销同一个单号底的重记、或 Ptracker 里已经有同单号底别的一笔）-> 不能导入，列出来请他手动改
@@ -5472,7 +5485,7 @@ function apexEval() {
     if (r.qty > have + 1e-9) { r.state = "short"; r.note = `目前只有 ${have.toLocaleString()} 股`; }
     else extra[pk(r)] = (extra[pk(r)] || 0) - r.qty;
   }
-  for (const r of S.rows) if (r.fix === "late" && !["fix", "dupacct", "done"].includes(r.state))
+  for (const r of S.rows) if (r.fix === "late" && !["fix", "dupacct", "done", "foreign"].includes(r.state))
     r.note = `APEX 补记 ${r.origDate} 的交易（单据晚一天才入账）：导入会记在 ${r.origDate}，预设不打勾，对过单据再勾` + (r.note ? `。${r.note}` : "");
   apexRender();
 }
@@ -5486,6 +5499,7 @@ const APEX_STATE_TEXT = {
   fee: `<span class="neg">费用对不上，请对单据</span>`,
   dupacct: `<span class="neg">Ptracker 有两个户口是这个号码，请先整理</span>`,
   fix: `<span class="neg">APEX 更正旧交易，不能导入</span>`,
+  foreign: `<span class="neg">不是一般的马股交易，不能导入</span>`,
 };
 function apexRender() {
   const S = apexState;
@@ -5520,7 +5534,8 @@ function apexRender() {
   document.getElementById("apex-summary").innerHTML = `单据共 ${S.total} 笔，其中 <b>${S.rows.length} 笔是 Ptracker 的顾客</b>`
     + `（可导入 ${n("ok")}、已导入过 ${n("done")}、可能已手动记过 ${n("manual")}、这天已经手打过 ${n("hand")}、要配对股名 ${n("needname")}、持仓不够 ${n("short")}、费用对不上 ${n("fee")}`
     + (n("fix") ? `、<b>APEX 更正旧交易 ${n("fix")}（不能导入，请手动改）</b>` : "")
-    + (S.rows.some(r => r.fix === "late" && r.state !== "fix") ? `；其中 APEX 补记旧交易 ${S.rows.filter(r => r.fix === "late" && r.state !== "fix").length} 笔，预设不打勾` : "") + `）。`
+    + (n("foreign") ? `、<b>不是一般的马股交易 ${n("foreign")}（不能导入，请手动处理）</b>` : "")
+    + (S.rows.some(r => r.fix === "late" && r.state !== "fix" && r.state !== "foreign") ? `；其中 APEX 补记旧交易 ${S.rows.filter(r => r.fix === "late" && r.state !== "fix" && r.state !== "foreign").length} 笔，预设不打勾` : "") + `）。`
     + `<br>佣金照单据；清算照 Ptracker 规则；印花从单据倒算；SST 不记，所以存进去的净额可能跟单据差几仙。`;
   document.getElementById("apex-skipped").innerHTML = S.skipped.length
     ? `<details><summary>另有 ${S.skipped.length} 笔不是 Ptracker 的顾客，已略过</summary>户口号码：${[...new Set(S.skipped)].map(esc).join("、")}</details>` : "";
@@ -6168,11 +6183,11 @@ function importShots() {
 // 记录失败不挡导入：先存在这台电脑，下次存档 / 下次上传时补送。只有 super（Dallen）的网页会送。
 const APEX_LOG_KEY = "apex-log-pending";
 const APEX_STATE_LABEL = { ok: "可导入", done: "已导入过", manual: "可能已手动记过", hand: "这天已经手打过", needname: "要配对股名", short: "持仓不够", fee: "费用对不上", dupacct: "Ptracker 有两个户口是这个号码",
-  fix: "APEX 更正旧交易" };
+  fix: "APEX 更正旧交易", foreign: "非一般马股交易" };   // foreign：V3-25，BS 栏不是 1
 // 记录的 state：补记旧交易的一律以「APEX 补记」开头（後面接原本的状态，可导入的就只写「APEX 补记」）（V3-19）
 const apexLogState = r => {
   const base = APEX_STATE_LABEL[r.state] || r.state;
-  if (r.fix !== "late" || r.state === "fix" || r.state === "dupacct") return base;
+  if (r.fix !== "late" || r.state === "fix" || r.state === "dupacct" || r.state === "foreign") return base;
   return r.state === "ok" ? "APEX 补记" : "APEX 补记・" + base;
 };
 function apexPickable(r) { return r.state === "ok" || r.state === "fee" || r.state === "manual" || (r.state === "hand" && r.canReplace); }
@@ -6185,6 +6200,7 @@ function apexEntry(status, done) {
     if (apexPickable(r)) return "没导入：没有打勾";
     if (r.state === "hand") return "没导入：这天已经手打过（股数跟单据不一样）";
     if (r.state === "fix") return "没导入：APEX 更正旧交易（要手动改）";
+    if (r.state === "foreign") return "没导入：非一般马股交易（要手动处理）";
     return "没导入：" + (APEX_STATE_LABEL[r.state] || r.state);
   };
   return { id: S.logId, at: S.at, slipDate: S.date, status, reason: "", total: S.total, notOurs: S.skipped.length,
