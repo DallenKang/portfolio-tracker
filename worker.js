@@ -3,10 +3,10 @@
 //   GET /api/quotes?symbols=1155.KL,5183.KL  -> Yahoo Finance 最新价/闭市价
 //   GET /api/exdividends                     -> i3investor 未来30天 ex-dividend
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-const WORKER_VERSION = "v21-closes"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
+const WORKER_VERSION = "v22-i3-table"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
 const EXDIV_URLS = [
-  "https://klse.i3investor.com/web/entitlement/dividend/latestex", // Ex Date next 30 days
-  "https://klse.i3investor.com/web/entitlement/dividend/latest",   // fallback
+  "https://klse.i3investor.com/web/entitlement/dividend/latestex?sort=ex&dir=asc", // 即将除息（2026-12 起不只 30 天，全部已公布的；由近到远）
+  "https://klse.i3investor.com/web/entitlement/dividend/latest",                   // fallback（按公布日期）
 ];
 const IPO_URL = "https://www.isaham.my/ipo"; // iSaham IPO 页（含 ACE / Main 即将上市的完整资料）
 const KLSE_IPO_URL = "https://www.klsescreener.com/v2/ipos"; // KLSE Screener：补 Bursa 数字代码（iSaham 没有）
@@ -273,26 +273,64 @@ function isoFromDMonY(s) { // "10 Mar 2026" -> "2026-03-10"
 //   Share Consolidation           "X : Y" = Y 股并成 X 股 -> 倍数 X/Y
 const ENT_URL = "https://klse.i3investor.com/web/entitlement/other/latest";
 async function entitlements() {
-  const html = await (await fetch(ENT_URL, { headers: { "User-Agent": UA } })).text();
-  const m = html.match(/var dtdata = (\[.*?\]);/s);
-  if (!m) throw new Error("dtdata not found");
   const out = [];
-  for (const r of JSON.parse(m[1])) {
-    const type = String(r[2] || "");
+  for (const r of await i3TableRows(ENT_URL,
+    { ann: "Ann. Date", stock: "Stock Name", type: "Subject", price: "Current Price", ratio: "Ratio", ex: "Ex Date" })) {
+    const type = r.type;
     if (type === "Adjustment" || type === "Profit Payment") continue; // 窝轮调整/派息，不是股数变动
-    const ratio = String(r[5] || "").trim();
+    const ratio = r.ratio;
     const p = ratio.split(":").map(x => parseFloat(x));
     let factor = null;
     if (p.length === 2 && p[0] > 0 && p[1] > 0) {
       factor = /consolidation|consolidat/i.test(type) ? p[0] / p[1] : (p[0] + p[1]) / p[1];
     }
     out.push({
-      exDate: String(r[6] || ""), annDate: String(r[0] || ""),
-      stock: String(r[1] || ""), code: String(r[7] || "").replace(/\/+$/, "").split("/").pop(),
-      type, ratio, factor, price: String(r[4] || ""),
+      exDate: r.ex, annDate: r.ann,
+      stock: r.stock, code: r.code,
+      type, ratio, factor, price: r.price,
     });
   }
   return out;
+}
+
+// i3investor 2026-12 改版（V3-26）：资料不再放在 `var dtdata = [...]`，改成网页里的 <table id="dttable-...">，
+// 一页 50 笔、下面有 ?page=2 的连结。照表头的栏名找每一栏（不靠第几栏）；股票代号从「Stock Name」那格的连结拿
+// （/web/stock/entitlement/5080 -> 5080）。表找不到 / 表头少了要的栏 / 日期格式不对 = 页面又改了 -> 报错，
+// 绝不回空列表假装没有资料。只用平常的请求（跟以前一样的 User-Agent），被挡就照实报错，不带浏览器身份绕。
+const I3_MAX_PAGES = 12;
+const I3_DATE = /^\d{2}-[A-Z][a-z]{2}-\d{4}$/;   // 25-Mar-2027（网站的 parseExDate 认这个格式）
+async function i3TableRows(url, need) {
+  const out = [], seenIds = new Set();
+  for (let n = 1; n <= I3_MAX_PAGES; n++) {
+    const u = n === 1 ? url : url + (url.includes("?") ? "&" : "?") + "page=" + n;
+    const res = await fetch(u, { headers: { "User-Agent": UA } });
+    if (!res.ok) throw new Error(`i3investor HTTP ${res.status} (page ${n})`);
+    const html = await res.text();
+    const a = html.search(/<table[^>]*id="dttable-/);
+    if (a < 0) throw new Error(`i3investor table not found (page ${n}) - page changed?`);
+    const b = html.indexOf("</table>", a), t = html.slice(a, b < 0 ? undefined : b);
+    const th = [...((t.match(/<thead[\s\S]*?<\/thead>/) || [""])[0]).matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)]
+      .map(m => stripTags(m[1]).replace(/[\u2191\u2193]/g, "").trim());
+    const col = {};
+    for (const [k, label] of Object.entries(need)) {
+      col[k] = th.indexOf(label);
+      if (col[k] < 0) throw new Error(`i3investor column "${label}" not found (page ${n}) - page changed?`);
+    }
+    const body = (t.match(/<tbody[\s\S]*?<\/tbody>/) || [""])[0];
+    for (const m of body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+      const tds = [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1]);
+      if (tds.length < th.length - 1) continue;   // 「没有资料」那种一格的提示行
+      const id = (m[1].match(/\/web\/entitlement\/detail\/([\w-]+)/) || [])[1];
+      if (id) { if (seenIds.has(id)) continue; seenIds.add(id); }   // 翻页时资料刚好更新、同一笔出现两次 -> 只算一次
+      const row = {};
+      for (const k of Object.keys(need)) row[k] = stripTags(tds[col[k]] || "");
+      row.code = ((tds[col.stock] || "").match(/\/web\/stock\/entitlement\/([^"'/?#]+)/) || [])[1] || "";
+      if (row.ex && !I3_DATE.test(row.ex)) throw new Error(`i3investor date format changed: "${row.ex}"`);
+      out.push(row);
+    }
+    if (!new RegExp(`[?&]page=${n + 1}(?![0-9])`).test(html)) return out;   // 没有下一页
+  }
+  throw new Error(`i3investor has more than ${I3_MAX_PAGES} pages - not reading a partial list`);
 }
 
 // 历史股息（近5年）：给「顾客持有期间的股息」自动补记用
@@ -642,22 +680,13 @@ export default {
         let lastErr = "";
         for (const src of EXDIV_URLS) {
           try {
-            const html = await (await fetch(src, { headers: { "User-Agent": UA } })).text();
-            const m = html.match(/var dtdata = (\[.*?\]);/s);
-            if (!m) { lastErr = "dtdata not found in page"; continue; }
-            // latestex 页: [exDate, stock, open, current, dividend, annDate, ...]
-            // latest 页:   [annDate, stock, open, current, dividend, exDate, ...]
-            const exFirst = src.includes("latestex");
-            const rows = JSON.parse(m[1]).map(r => ({
-              exDate: exFirst ? r[0] : r[5],
-              annDate: exFirst ? r[5] : r[0],
-              stock: r[1],
-              price: r[3],
-              dividend: r[4],
-              code: (r[6] || "").replace(/\/+$/, "").split("/").pop(),
-            }));
-            return json({ source: src, rows });
-          } catch (e) { lastErr = String(e); }
+            // 两页的栏名一样（只是排的顺序不同），照栏名读（V3-26）；回传的格式跟以前一样
+            const rows = (await i3TableRows(src,
+              { ex: "Ex Date", stock: "Stock Name", price: "Current Price", dividend: "Dividend", ann: "Ann. Date" }))
+              .map(r => ({ exDate: r.ex, annDate: r.ann, stock: r.stock, price: r.price, dividend: r.dividend, code: r.code }));
+            if (rows.some(r => !r.exDate)) throw new Error("i3investor row without Ex Date - page changed?");
+            return json({ source: src, version: WORKER_VERSION, rows });
+          } catch (e) { lastErr += (lastErr ? " | " : "") + src.replace(/^https:\/\/[^/]+/, "") + " -> " + String(e); }   // 两个来源的错都报出来
         }
         return json({ error: lastErr || "all sources failed" }, 502);
       }
