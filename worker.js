@@ -3,7 +3,7 @@
 //   GET /api/quotes?symbols=1155.KL,5183.KL  -> Yahoo Finance 最新价/闭市价
 //   GET /api/exdividends                     -> i3investor 未来30天 ex-dividend
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-const WORKER_VERSION = "v22-i3-table"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
+const WORKER_VERSION = "v23-i3-colnames"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
 const EXDIV_URLS = [
   "https://klse.i3investor.com/web/entitlement/dividend/latestex?sort=ex&dir=asc", // 即将除息（2026-12 起不只 30 天，全部已公布的；由近到远）
   "https://klse.i3investor.com/web/entitlement/dividend/latest",                   // fallback（按公布日期）
@@ -275,7 +275,7 @@ const ENT_URL = "https://klse.i3investor.com/web/entitlement/other/latest";
 async function entitlements() {
   const out = [];
   for (const r of await i3TableRows(ENT_URL,
-    { ann: "Ann. Date", stock: "Stock Name", type: "Subject", price: "Current Price", ratio: "Ratio", ex: "Ex Date" })) {
+    { ann: I3_COL.ann, stock: I3_COL.stock, type: ["subject"], price: I3_COL.price, ratio: ["ratio"], ex: I3_COL.ex })) {
     const type = r.type;
     if (type === "Adjustment" || type === "Profit Payment") continue; // 窝轮调整/派息，不是股数变动
     const ratio = r.ratio;
@@ -298,6 +298,12 @@ async function entitlements() {
 // （/web/stock/entitlement/5080 -> 5080）。表找不到 / 表头少了要的栏 / 日期格式不对 = 页面又改了 -> 报错，
 // 绝不回空列表假装没有资料。只用平常的请求（跟以前一样的 User-Agent），被挡就照实报错，不带浏览器身份绕。
 const I3_MAX_PAGES = 12;
+// 栏名（12/10 前後 i3 又改：「Ex Date」->「Ex-date」、「Ann. Date」->「Announcement date」、「Stock Name」->「Stock」，顺序也换了）：
+// 比的时候只留英文字母、全小写；每一栏列出认得的几种写法。全部认不出 -> 照旧报错
+const I3_COL = {
+  ex: ["exdate"], ann: ["anndate", "announcementdate", "announced"], stock: ["stockname", "stock"],
+  price: ["currentprice"], dividend: ["dividend", "amount"],
+};
 const I3_DATE = /^\d{2}-[A-Z][a-z]{2}-\d{4}$/;   // 25-Mar-2027（网站的 parseExDate 认这个格式）
 async function i3TableRows(url, need) {
   const out = [], seenIds = new Set();
@@ -310,11 +316,11 @@ async function i3TableRows(url, need) {
     if (a < 0) throw new Error(`i3investor table not found (page ${n}) - page changed?`);
     const b = html.indexOf("</table>", a), t = html.slice(a, b < 0 ? undefined : b);
     const th = [...((t.match(/<thead[\s\S]*?<\/thead>/) || [""])[0]).matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)]
-      .map(m => stripTags(m[1]).replace(/[\u2191\u2193]/g, "").trim());
+      .map(m => stripTags(m[1]).toLowerCase().replace(/[^a-z]/g, ""));
     const col = {};
-    for (const [k, label] of Object.entries(need)) {
-      col[k] = th.indexOf(label);
-      if (col[k] < 0) throw new Error(`i3investor column "${label}" not found (page ${n}) - page changed?`);
+    for (const [k, names] of Object.entries(need)) {
+      col[k] = th.findIndex(h => names.includes(h));
+      if (col[k] < 0) throw new Error(`i3investor column "${names[0]}" not found (page ${n}; header: ${th.join(",")}) - page changed?`);
     }
     const body = (t.match(/<tbody[\s\S]*?<\/tbody>/) || [""])[0];
     for (const m of body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
@@ -682,7 +688,7 @@ export default {
           try {
             // 两页的栏名一样（只是排的顺序不同），照栏名读（V3-26）；回传的格式跟以前一样
             const rows = (await i3TableRows(src,
-              { ex: "Ex Date", stock: "Stock Name", price: "Current Price", dividend: "Dividend", ann: "Ann. Date" }))
+              { ex: I3_COL.ex, stock: I3_COL.stock, price: I3_COL.price, dividend: I3_COL.dividend, ann: I3_COL.ann }))
               .map(r => ({ exDate: r.ex, annDate: r.ann, stock: r.stock, price: r.price, dividend: r.dividend, code: r.code }));
             if (rows.some(r => !r.exDate)) throw new Error("i3investor row without Ex Date - page changed?");
             return json({ source: src, version: WORKER_VERSION, rows });
