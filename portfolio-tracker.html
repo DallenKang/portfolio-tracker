@@ -1078,6 +1078,9 @@ function save() {
   localStorage.setItem(STORE_KEY, JSON.stringify(db)); renderAll();
   if (viewerRole === "client" || cloud.auto) schedulePush(); // 投资者一律自动同步
 }
+// 背景自动抓回来的列表（除息 / 红股 / IPO）存档用：秒开那几秒不能存 —— save() 会退回资料、跳「刚才这一笔还没有记下来」，
+// 使用者什么都没按就被挡住整个网页（2026-12-11 实际遇到：提醒没人按，网页卡住，登入跟着过期）。先只重画，云端资料到了会一起存
+function saveCache() { if (fastShown) renderAll(); else save(); }
 function blockEarlySave() {
   // 把刚才那一笔退回去：本机存的还是改之前的样子
   try { const d = JSON.parse(localStorage.getItem(STORE_KEY)); if (d && Array.isArray(d.transactions)) db = d; } catch (e) {}
@@ -4001,12 +4004,13 @@ async function refreshExDiv(auto) {
     const data = await r.json().catch(() => ({}));
     if (!r.ok || data.error) throw new Error(data.error || "HTTP " + r.status);
     db.exdiv = { fetchedAt: Date.now(), rows: data.rows };
-    save();
+    saveCache();
     msg = `✓ 已更新（${new Date().toLocaleString()}），全马 ${data.rows.length} 条`;
   } catch (e) {
     msg = `⚠️ 全马列表抓不到（i3investor：${String(e.message).slice(0, 80)}），显示上次的`;
   }
-  if (!auto) {
+  if (!auto && fastShown) msg += " · 正在跟云端同步，同步好再按一次就会核对股息";
+  else if (!auto) {
     const r = await syncDividends({ silent: true, open: true });
     msg += r.ok ? ` · 投资者持股的股息已照 Pick@Stock 核对` + (r.auto ? `，自动入账 ${r.auto} 笔` : "") + (r.pending ? `，${r.pending} 笔等你确认` : "") + (r.failed.length ? `（${r.failed.length} 支查不到）` : "")
                 : ` · Pick@Stock 也抓不到${API_HINT}`;
@@ -4103,7 +4107,7 @@ async function refreshEntitlements(silent) {
     const j = await r.json();
     if (j.error) throw new Error(j.error);
     db.ent = { fetchedAt: Date.now(), rows: j.rows };
-    if (viewerRole !== "client") save(); else renderAll();
+    if (viewerRole !== "client") saveCache(); else renderAll();
   } catch (e) {
     if (!silent) document.getElementById("x-status").textContent = "红股列表刷新失败：" + e.message + API_HINT;
   }
@@ -4759,7 +4763,7 @@ async function refreshIPO() {
     const data = await r.json();
     if (data.error) throw new Error(data.error);
     db.ipo = { fetchedAt: Date.now(), rows: data.rows, v: IPO_CACHE_V };
-    save();
+    saveCache();
     renderIPO();
     document.getElementById("sys-error-banner").style.display = "none"; // 抓到了，收起顶部警告
     // 0 家的时候只有一种情况可以说「正常」：後台明确讲了页面上未来的卡也是 0 张（futureSeen）。
