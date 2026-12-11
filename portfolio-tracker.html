@@ -795,12 +795,13 @@
 <!-- 漏记的股息（2026-12-11）：Pick@Stock 查到顾客应该收到、Ptracker 没记的，列出来给 Dallen 打勾才记 -->
 <div id="div-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box" style="max-width:860px">
-    <h3>💰 漏记的股息</h3>
+    <h3 id="div-title">💰 漏记的股息</h3>
     <p class="hint" id="div-intro" style="margin:0 0 8px;line-height:1.6"></p>
-    <div style="margin:0 0 6px"><button class="action small ghost" onclick="divCheckAll(true)">全部打勾</button>
+    <div id="div-tools" style="margin:0 0 6px"><button class="action small ghost" onclick="divCheckAll(true)">全部打勾</button>
       <button class="action small ghost" onclick="divCheckAll(false)">全部取消</button></div>
     <div id="div-list" style="max-height:52vh;overflow-y:auto;color-scheme:dark"></div>
-    <label class="rc-item"><input type="checkbox" id="div-dismiss"><span>没打勾的，以後都不再问（平常不用勾：没勾的下次开网页会再问）</span></label>
+    <div id="div-mism" style="max-height:30vh;overflow-y:auto;color-scheme:dark"></div>   <!-- 已记的跟 Pick@Stock 不一样（V3-31） -->
+    <label class="rc-item" id="div-dismiss-row"><input type="checkbox" id="div-dismiss"><span>没打勾的，以後都不再问（平常不用勾：没勾的下次开网页会再问）</span></label>
     <div class="rc-btns">
       <button class="action ghost" onclick="closeDivReview()">先关掉（今天不再自动跳出）</button>
       <button class="action success" id="div-ok" onclick="applyDivReview()">记进去</button>
@@ -1867,6 +1868,7 @@ function reportAutoBackfill(divCount, splitCount, divs) {
   if (splitCount) bits.push(`${splitCount} 笔红股/拆股/凭单`);
   // 2026-12-11：以前一次查 111 支股、Worker 只查得到前面几十支，剩下的静静没查，这里却说「已是最新」-> 78 笔股息没记到。查不到的一定要讲出来
   const warn = !divs ? "" : (divs.pending ? ` · 💰 有 ${divs.pending} 笔漏记的股息等你确认（除息页 → 📥 查漏记的股息）` : "")
+    + (divs.mism ? ` · ⚠️ ${divs.mism} 笔已记的股息跟 Pick@Stock 不一样（除息页 → 📥 查漏记的股息）` : "")
     + (divs.failed && divs.failed.length ? ` · ⚠️ ${divs.failed.length} 支股查不到股息（${divs.failed.slice(0, 5).join("、")}${divs.failed.length > 5 ? "…" : ""}），下次开网页再试` : "");
   if (!bits.length) {
     setCloudStatus(`✓ 已是最新 · 这次没有自动补记的股息或红股${warn} · ${new Date().toLocaleTimeString()}`);
@@ -4012,7 +4014,7 @@ async function refreshExDiv(auto) {
   if (!auto && fastShown) msg += " · 正在跟云端同步，同步好再按一次就会核对股息";
   else if (!auto) {
     const r = await syncDividends({ silent: true, open: true });
-    msg += r.ok ? ` · 投资者持股的股息已照 Pick@Stock 核对` + (r.auto ? `，自动入账 ${r.auto} 笔` : "") + (r.pending ? `，${r.pending} 笔等你确认` : "") + (r.failed.length ? `（${r.failed.length} 支查不到）` : "")
+    msg += r.ok ? ` · 投资者持股的股息已照 Pick@Stock 核对` + (r.auto ? `，自动入账 ${r.auto} 笔` : "") + (r.pending ? `，${r.pending} 笔等你确认` : "") + (r.mism ? `，⚠️ ${r.mism} 笔已记的股息跟 Pick@Stock 不一样` : "") + (r.failed.length ? `（${r.failed.length} 支查不到）` : "")
                 : ` · Pick@Stock 也抓不到${API_HINT}`;
   }
   status.textContent = msg;
@@ -4209,8 +4211,12 @@ function missingDividends(data) {
       for (const t of groups[gk]) if (t.date < h.exDate) held += qtyDelta(t);   // 除息日之前的股数
       const recs = byDay[gk + "|" + h.exDate];
       if (recs) {   // 已经有记录：每股总数跟 Pick@Stock 不一样 -> 提醒，不自动改
-        const sum = recs.reduce((a, d) => a + d.perShare, 0);
-        if (Math.abs(sum - h.dps) > 1e-4) mism.push({ clientId, accountId, ticker, date: h.exDate, rec: recs.map(d => d.perShare), dps: h.dps });
+        const sum = Math.round(recs.reduce((a, d) => a + d.perShare, 0) * 1e6) / 1e6;
+        if (Math.abs(sum - h.dps) > 1e-4) {
+          // V3-31：Dallen 勾过「看过了」的不再提；记的金额或 Pick@Stock 的金额又变了（键不同）-> 再提一次
+          const key = `divok:${clientId}|${accountId}|${ticker}|${h.exDate}|${sum}|${h.dps}`, qty = recs[0].qty;
+          if (!db.settings[key]) mism.push({ clientId, accountId, ticker, date: h.exDate, rec: recs.map(d => d.perShare), sum, dps: h.dps, qty, diff: r2((h.dps - sum) * qty), key });
+        }
         continue;
       }
       if (held <= 0 || gone.has(`${clientId}|${accountId}|${ticker}|${h.exDate}`) || gone.has(`${clientId}|*|${ticker}|${h.exDate}`)) continue;
@@ -4226,7 +4232,7 @@ function recordDividend(x) {
 }
 // silent：不写「查股息中」；open：有漏记的就开确认视窗（平常只在当天第一次开网页时自动开）
 async function syncDividends(opt = {}) {
-  const none = { auto: 0, pending: 0, failed: [], ok: false };
+  const none = { auto: 0, pending: 0, mism: 0, failed: [], ok: false };
   if (viewerRole === "client") return none;
   const status = document.getElementById("x-status");
   if (fastShown) { if (!opt.silent) status.textContent = "正在跟云端同步最新资料，同步好再按一次"; return none; }   // 秒开那几秒画面是旧资料，不能照它记股息
@@ -4239,7 +4245,7 @@ async function syncDividends(opt = {}) {
     const n = autoRecordDividends();
     if (n) save();
     if (!opt.silent) status.textContent = `⚠️ Pick@Stock 抓不到，这次股息没核对${API_HINT}` + (n ? ` · 照 i3investor 自动入账 ${n} 笔` : "");
-    return { auto: n, pending: 0, failed, ok: false };
+    return { auto: n, pending: 0, mism: 0, failed, ok: false };
   }
   const tISO = today();
   const heldCodes = {};
@@ -4258,11 +4264,12 @@ async function syncDividends(opt = {}) {
   for (const x of auto) recordDividend(x);
   if (auto.length) save(); else renderExDiv(pos);
   const snoozed = localStorage.getItem("div-review-snooze") === tISO;
-  if (divPending.length && (opt.open || (isSuper && !snoozed))) openDivReview();
+  if ((divPending.length || divMismatch.length) && (opt.open || (isSuper && !snoozed))) openDivReview();   // 没有漏记、只有不一样也要开（V3-31）
   if (!opt.silent) status.textContent = (auto.length ? `✓ 自动入账 ${auto.length} 笔股息` : "✓ 查完了，没有新的股息要自动入账")
     + (divPending.length ? ` · ${divPending.length} 笔漏记的等你确认` : " · 没有漏记的")
+    + (divMismatch.length ? ` · ⚠️ ${divMismatch.length} 笔已记的股息跟 Pick@Stock 不一样` : "")
     + (failed.length ? ` · ⚠️ ${failed.length} 支股查不到（${failed.slice(0, 5).join("、")}${failed.length > 5 ? "…" : ""}）` : "");
-  return { auto: auto.length, pending: divPending.length, failed, ok: true };
+  return { auto: auto.length, pending: divPending.length, mism: divMismatch.length, failed, ok: true };
 }
 function divCheckAll(on) { document.querySelectorAll("#div-list input[type=checkbox]").forEach(b => { b.checked = on; }); divCount(); }
 function divCount() {
@@ -4272,13 +4279,15 @@ function divCount() {
   document.getElementById("div-ok").disabled = !n && !document.getElementById("div-dismiss").checked;
 }
 function openDivReview() {
-  if (!divPending.length) return;
+  if (!divPending.length && !divMismatch.length) return;
   const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const total = divPending.reduce((a, x) => a + x.total, 0), flagged = divPending.filter(x => x.manual).length;
-  document.getElementById("div-intro").innerHTML = `Pick@Stock 查到 <b>${divPending.length} 笔</b>投资者应该收到、Ptracker 没记的股息，共 <b>RM ${fmtN(total)}</b>。打勾的会记进股息（日期 = 除息日，股数 = 除息前持有的）。`
+  const hasPend = divPending.length > 0;   // 没有漏记、只有「不一样」的时候：只列那几笔，「记进去」那些不出现（V3-31）
+  document.getElementById("div-title").textContent = hasPend ? "💰 漏记的股息" : "⚠️ 已记的股息跟 Pick@Stock 不一样";
+  for (const id of ["div-tools", "div-list", "div-dismiss-row", "div-ok"]) document.getElementById(id).style.display = hasPend ? "" : "none";
+  document.getElementById("div-intro").innerHTML = (hasPend ? `Pick@Stock 查到 <b>${divPending.length} 笔</b>投资者应该收到、Ptracker 没记的股息，共 <b>RM ${fmtN(total)}</b>。打勾的会记进股息（日期 = 除息日，股数 = 除息前持有的）。` : "")
     + (flagged ? `<br><span class="gold">⚠️ 有 ${flagged} 笔你可能已经用「存入」记过，预设不打勾 —— 打勾会算两次。</span>` : "")
-    + (divMismatch.length ? `<br><span class="neg">⚠️ 另外 ${divMismatch.length} 笔已经记的跟 Pick@Stock 不一样（不会自动改，请到股息页看）：${divMismatch.map(m => `${esc(acctLabel(accountById(m.accountId)))} ${esc(m.ticker)} ${m.date} 记了 ${m.rec.join(" + ")}，Pick@Stock 写 ${m.dps}`).join("；")}</span>` : "")
-    + (divFailed.length ? `<br>⚠️ ${divFailed.length} 支股这次查不到：${esc(divFailed.join("、"))}` : "");
+    + (divFailed.length ? `${hasPend ? "<br>" : ""}⚠️ ${divFailed.length} 支股这次查不到：${esc(divFailed.join("、"))}` : "");
   let html = "", lastAcct = "";
   const order = divPending.map((x, i) => ({ x, i })).sort((p, q) => byClientName(clientById(p.x.clientId), clientById(q.x.clientId)) || String(p.x.accountId).localeCompare(String(q.x.accountId)) || p.x.date.localeCompare(q.x.date));
   for (const { x, i } of order) {
@@ -4288,14 +4297,26 @@ function openDivReview() {
       + (x.manual ? `<span class="neg" style="display:block">你可能已经用「存入」记过：${esc(x.manual)}</span>` : "") + `</span></label>`;
   }
   document.getElementById("div-list").innerHTML = html;
+  document.getElementById("div-mism").innerHTML = !divMismatch.length ? "" : `<div class="neg" style="margin:12px 0 2px;font-weight:600">⚠️ ${divMismatch.length} 笔已经记的股息跟 Pick@Stock 不一样 —— 不会自动改，要改请到股息页</div>`
+    + divMismatch.map((m, i) => `<div style="padding:9px 0;border-top:1px solid var(--border);font-size:13.5px;line-height:1.6"><b>${esc(clientLabel(clientById(m.clientId)))} · ${esc(acctLabel(accountById(m.accountId)))}</b><br>`
+      + `<b>${esc(m.ticker)}</b> · 除息 ${m.date} · 记了每股 RM ${m.rec.length > 1 ? `${m.rec.join(" + ")} = ${m.sum}` : m.sum} · Pick@Stock 写每股 <b>RM ${m.dps}</b> · ${m.qty.toLocaleString()} 股 = <b class="neg">${m.diff > 0 ? "少记" : "多记"} RM ${fmtN(Math.abs(m.diff))}</b>`
+      + `<label style="display:flex;gap:8px;align-items:center;margin-top:4px;cursor:pointer"><input type="checkbox" id="dm-${i}" style="width:auto;min-width:0"><span class="hint" style="margin:0">我看过了，这笔没错，以後不再提醒</span></label></div>`).join("");
   document.getElementById("div-dismiss").checked = false;
   document.getElementById("div-dismiss").onchange = divCount;
   divCount();
   document.getElementById("div-modal").classList.add("show");
 }
+// 勾了「我看过了」的那几笔：记一个键，以後不再提（回传有几笔）（V3-31）
+function divMarkSeen() {
+  const seen = divMismatch.filter((m, i) => { const b = document.getElementById("dm-" + i); return b && b.checked; });
+  for (const m of seen) db.settings[m.key] = 1;
+  if (seen.length) divMismatch = divMismatch.filter(m => !seen.includes(m));
+  return seen.length;
+}
 function closeDivReview() {
   localStorage.setItem("div-review-snooze", today());
   document.getElementById("div-modal").classList.remove("show");
+  if (!fastShown && divMarkSeen()) save();
 }
 function applyDivReview() {
   if (fastShown) { alert("正在跟云端同步最新资料（通常几秒钟），同步好再按一次。这次什么都没存。"); return; }
@@ -4311,6 +4332,7 @@ function applyDivReview() {
     else rest.push(x);
   });
   divPending = rest;
+  divMarkSeen();
   save();
   if (fastShown) return;
   document.getElementById("div-modal").classList.remove("show");
