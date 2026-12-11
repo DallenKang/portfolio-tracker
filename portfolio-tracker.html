@@ -792,6 +792,22 @@
   </div>
 </div>
 
+<!-- 漏记的股息（2026-12-11）：Pick@Stock 查到顾客应该收到、Ptracker 没记的，列出来给 Dallen 打勾才记 -->
+<div id="div-modal" class="ic-modal" role="dialog" aria-modal="true">
+  <div class="box" style="max-width:860px">
+    <h3>💰 漏记的股息</h3>
+    <p class="hint" id="div-intro" style="margin:0 0 8px;line-height:1.6"></p>
+    <div style="margin:0 0 6px"><button class="action small ghost" onclick="divCheckAll(true)">全部打勾</button>
+      <button class="action small ghost" onclick="divCheckAll(false)">全部取消</button></div>
+    <div id="div-list" style="max-height:52vh;overflow-y:auto;color-scheme:dark"></div>
+    <label class="rc-item"><input type="checkbox" id="div-dismiss"><span>没打勾的，以後都不再问（平常不用勾：没勾的下次开网页会再问）</span></label>
+    <div class="rc-btns">
+      <button class="action ghost" onclick="closeDivReview()">先关掉（今天不再自动跳出）</button>
+      <button class="action success" id="div-ok" onclick="applyDivReview()">记进去</button>
+    </div>
+  </div>
+</div>
+
 <!-- 转仓（V3-10）：同一位投资者把股票从一个户口搬到另一个户口。不是买卖：不收费、没有盈亏、不碰现金 -->
 <div id="xfer-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box">
@@ -857,12 +873,12 @@
     <h3>📅 Bursa 即将 Ex-Dividend（未来 30 天）</h3>
     <div class="form-row">
       <button class="action success" onclick="refreshExDiv(); refreshEntitlements(false)">🔄 刷新列表</button>
-      <button class="action" onclick="backfillDividends(false)">📥 补记历史股息（近5年）</button>
-      <button class="action" onclick="backfillSplits(false).then(() => backfillDividends(true))">🎁 检查红股/拆股（近5年）</button>
+      <button class="action" onclick="syncDividends({ open: true })">📥 查漏记的股息（近5年）</button>
+      <button class="action" onclick="backfillSplits(false).then(() => syncDividends({ silent: true, open: true }))">🎁 检查红股/拆股（近5年）</button>
       <button class="action" onclick="openRecheck(null)">🔍 重查红股/股息股数</button>
       <span class="hint" id="x-status" style="margin:0">-</span>
     </div>
-    <p class="hint">数据来自 i3investor。打开网页时如果数据超过 12 小时会自动刷新。<span class="gold">金色行</span> = 有投资者持仓的 counter，记得提醒他！</p>
+    <p class="hint">投资者持股的股息以 Pick@Stock（持牌 Bursa 数据）为准，i3investor 用来看全马、互相核对。打开网页时如果数据超过 12 小时会自动刷新。<span class="gold">金色行</span> = 有投资者持仓的 counter，记得提醒他！</p>
   </div>
   <div class="table-wrap">
     <table>
@@ -1820,20 +1836,23 @@ window.addEventListener("pagehide", () => { if (amLeader) localStorage.removeIte
 // 自动补记的结果一定要讲出来。
 // 股息/红股只在「你（owner/员工）登入」时才补 —— 投资者那边是只读的，不产生记录。
 // 以前这段静静跑完，你不知道它有没有做事、也不知道该不该等它存完才关网页。
-function reportAutoBackfill(divCount, splitCount) {
+function reportAutoBackfill(divCount, splitCount, divs) {
   if (viewerRole === "client") return;
   const bits = [];
   if (divCount) bits.push(`${divCount} 笔股息`);
   if (splitCount) bits.push(`${splitCount} 笔红股/拆股/凭单`);
+  // 2026-12-11：以前一次查 111 支股、Worker 只查得到前面几十支，剩下的静静没查，这里却说「已是最新」-> 78 笔股息没记到。查不到的一定要讲出来
+  const warn = !divs ? "" : (divs.pending ? ` · 💰 有 ${divs.pending} 笔漏记的股息等你确认（除息页 → 📥 查漏记的股息）` : "")
+    + (divs.failed && divs.failed.length ? ` · ⚠️ ${divs.failed.length} 支股查不到股息（${divs.failed.slice(0, 5).join("、")}${divs.failed.length > 5 ? "…" : ""}），下次开网页再试` : "");
   if (!bits.length) {
-    setCloudStatus(`✓ 已是最新 · 这次没有需要补记的股息或红股 · ${new Date().toLocaleTimeString()}`);
+    setCloudStatus(`✓ 已是最新 · 这次没有自动补记的股息或红股${warn} · ${new Date().toLocaleTimeString()}`);
     return;
   }
   const msg = `🆕 这次自动帮投资者补记了 ${bits.join("、")}`;
   // 没勾自动同步的话，补出来的东西只存在这台电脑，下次从云端载入就没了 -> 必须讲清楚
   setCloudStatus(cloud.auto
-    ? `${msg} · 正在存到云端…`
-    : `${msg} · ⚠️「自动同步」没勾，这些还没上云端！请按下面的「⬆️ 把本机存到云端」，否则会丢掉`);
+    ? `${msg}${warn} · 正在存到云端…`
+    : `${msg}${warn} · ⚠️「自动同步」没勾，这些还没上云端！请按下面的「⬆️ 把本机存到云端」，否则会丢掉`);
 }
 // quiet = 背景自动拉，不要一直闪「载入中」，也不要重跑补记（那些开页时跑过了）
 async function pullCloud(silent, quiet, manual) {
@@ -1897,15 +1916,13 @@ async function pullCloud(silent, quiet, manual) {
     setCloudStatus(j.role === "client"
       ? `✓ 已载入你的投资组合（${db.transactions.length} 笔交易）· 只读`
       : `✓ 已从云端载入（${db.clients.length} 个投资者、${db.transactions.length} 笔交易）${backendVer}`);
-    const autoDiv = autoRecordDividends(); // 云端数据到齐后，补自动入账该记的股息
-    if (autoDiv > 0) save();
     startAutoPrices(); // 数据到齐后自动抓最新价
     startAutoPull();   // 之後每 3 分钟自动拉一次，投资者更新了这边看得到
     startTokenKeepAlive(); // 定时把登入凭证换新，不要等到要存档那一刻才发现过期了
-    // 先补红股/拆股（股数会变），再补股息（按调整后的股数算），跑完把结果讲出来
+    // 先补红股/拆股（股数会变），再查股息（按调整后的股数算），跑完把结果讲出来
     backfillSplits(true).then(async (nSplit) => {
-      const nDiv = await backfillDividends(true);
-      reportAutoBackfill(autoDiv + (nDiv || 0), nSplit || 0);
+      const r = await syncDividends({ silent: true });
+      reportAutoBackfill(r.auto, nSplit || 0, r);
     });
   } catch (e) { handleCloudErr(e, "⬇️ 载入失败"); }
 }
@@ -3865,25 +3882,31 @@ function parseExDate(s) { // "21-Jul-2026" -> "2026-07-21"
   const p = (s || "").split("-");
   return p.length === 3 && m[p[1]] ? `${p[2]}-${m[p[1]]}-${p[0].padStart(2, "0")}` : "";
 }
-async function refreshExDiv() {
+// auto = true：开网页自动刷新（股息入账由载入流程的 syncDividends 做，这里只更新列表）
+async function refreshExDiv(auto) {
   const status = document.getElementById("x-status");
   status.textContent = "刷新中…（i3investor 有时要等 20-30 秒）";
+  let msg = "";
   try {
     const r = await fetch(apiUrl("/api/exdividends"));
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const data = await r.json();
-    if (data.error) throw new Error(data.error);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.error) throw new Error(data.error || "HTTP " + r.status);
     db.exdiv = { fetchedAt: Date.now(), rows: data.rows };
-    const n = autoRecordDividends();
     save();
-    status.textContent = `✓ 已更新（${new Date().toLocaleString()}），共 ${data.rows.length} 条` + (n ? ` · 自动入账 ${n} 笔股息` : "");
+    msg = `✓ 已更新（${new Date().toLocaleString()}），全马 ${data.rows.length} 条`;
   } catch (e) {
-    status.textContent = "刷新失败：" + e.message + API_HINT;
+    msg = `⚠️ 全马列表抓不到（i3investor：${String(e.message).slice(0, 80)}），显示上次的`;
   }
+  if (!auto) {
+    const r = await syncDividends({ silent: true, open: true });
+    msg += r.ok ? ` · 投资者持股的股息已照 Pick@Stock 核对` + (r.auto ? `，自动入账 ${r.auto} 笔` : "") + (r.pending ? `，${r.pending} 笔等你确认` : "") + (r.failed.length ? `（${r.failed.length} 支查不到）` : "")
+                : ` · Pick@Stock 也抓不到${API_HINT}`;
+  }
+  status.textContent = msg;
 }
 function renderExDiv(pos) {
   const xBody = document.getElementById("x-body");
-  if (!db.exdiv || !db.exdiv.rows || !db.exdiv.rows.length) {
+  if (!pasUpcoming.length && (!db.exdiv || !db.exdiv.rows || !db.exdiv.rows.length)) {
     xBody.innerHTML = `<tr><td class="empty" colspan="6">还没有数据，按上面「刷新列表」</td></tr>`;
     return;
   }
@@ -3891,10 +3914,18 @@ function renderExDiv(pos) {
   const holdings = Object.values(pos).filter(p => p.qty > 0);
   const codeOf = tk => (db.symbols[tk] || "").replace(/\.KL$/, "");
   const todayISO = today();
-  const rows = db.exdiv.rows
+  const rows = ((db.exdiv && db.exdiv.rows) || [])
     .map(r => ({ ann: r.annDate, stock: r.stock, price: r.price, div: r.dividend, exDate: r.exDate, code: r.code, iso: parseExDate(r.exDate) }))
-    .filter(r => r.iso >= todayISO)
-    .sort((a, b) => a.iso.localeCompare(b.iso));
+    .filter(r => r.iso >= todayISO);
+  // 投资者持股：照 Pick@Stock（同一支股、同一天合成一笔）；跟 i3 不一样就两边都写出来
+  for (const p of pasUpcoming) {
+    const same = rows.filter(r => r.code === p.code && r.iso === p.iso), i3sum = same.reduce((a, r) => { const m = String(r.div).match(/RM\s*([\d.]+)/i); return m ? a + parseFloat(m[1]) : NaN; }, 0);
+    if (same.length && p.dps > 0 && Math.abs(i3sum - p.dps) < 1e-6) continue;   // 两边一样 -> 用 i3 那行就好
+    const note = same.length ? `（i3investor 写 ${same.map(r => r.div).join(" + ")}）` : db.exdiv && db.exdiv.rows && db.exdiv.rows.length ? "（i3investor 没列）" : "";
+    for (const r of same) rows.splice(rows.indexOf(r), 1);
+    rows.push({ ann: p.ann, stock: p.ticker, price: "", div: (p.dps > 0 ? `RM ${p.dps.toFixed(4)}` : p.text) + ` ${note}`, exDate: p.exDate, code: p.code, iso: p.iso });
+  }
+  rows.sort((a, b) => a.iso.localeCompare(b.iso));
   let xBodyHtml = rows.length ? "" : `<tr><td class="empty" colspan="6">未来没有已公布的 ex-dividend（试按刷新）</td></tr>`;
   for (const r of rows) {
     const holders = holdings.filter(p => p.ticker === r.stock || (r.code && codeOf(p.ticker) === r.code));
@@ -3918,6 +3949,7 @@ function renderExDiv(pos) {
 }
 // 股息自动入账：ex-date 一到，按每个投资者 ex-date 前的持股自动记股息（自动进 Cashflow）
 // 记过的用 settings 里的 autodiv 键去重（跟着云端同步，删了也不会重生）
+// 2026-12-11：投资者持股的股息改由 syncDividends（Pick@Stock）记；这个只在 Pick@Stock 完全抓不到时当备用
 function autoRecordDividends() {
   if (viewerRole === "client") return 0; // 投资者只读，不产生记录
   if (!db.exdiv || !db.exdiv.rows) return 0;
@@ -3942,6 +3974,7 @@ function autoRecordDividends() {
       const e = ent[ek];
       if (e.qty <= 0) continue;
       const [cid, acctId] = ek.split("|");
+      if (db.dividends.some(d => d.date === iso && posKey(d) === posKeyOf(cid, acctId, e.ticker))) continue;   // 同户口、同股票、同一天只记一次
       const oldKey = `autodiv:${cid}|${e.ticker}|${iso}|${dps}`;       // 迁移前的旧键
       const key = `autodiv:${cid}|${acctId}|${e.ticker}|${iso}|${dps}`;
       if (db.settings[oldKey] || db.settings[key]) continue;
@@ -4007,51 +4040,168 @@ function renderEntitlements(pos) {
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 }
 
-// 历史股息补记：抓每只股近5年的派息，按「每个投资者在 ex-date 当天的持股」自动记进股息+Cashflow
-// 投资者持有期间派过的息都会补齐（不只未来的）。已记过/已删过的用 autodiv 键跳过。
-async function backfillDividends(silent) {
-  if (viewerRole === "client") return 0; // 投资者只读
-  const status = document.getElementById("x-status");
-  const tickers = [...new Set(db.transactions.map(t => t.ticker))].filter(tk => db.symbols[tk]);
-  if (!tickers.length) { if (!silent) alert("还没有股票设了 Bursa 代码"); return 0; }
-  if (!silent) status.textContent = "补记历史股息中…（抓近5年派息记录）";
-  try {
-    const symbols = tickers.map(tk => db.symbols[tk]).join(",");
-    const r = await fetch(apiUrl("/api/divhistory?symbols=" + encodeURIComponent(symbols)));
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const data = await r.json();
-    let created = 0;
-    for (const tk of tickers) {
-      const hist = data[db.symbols[tk]];
-      if (!Array.isArray(hist)) continue;
-      for (const h of hist) {
-        if (!(h.dps > 0) || h.exDate > today()) continue;
-        // 每个投资者在这个 ex-date 之前的持股
-        const held = {};
-        for (const t of db.transactions) {
-          if (t.ticker !== tk || t.date >= h.exDate) continue;
-          const hk = t.clientId + "|" + (t.accountId || "");
-          held[hk] = (held[hk] || 0) + qtyDelta(t); // 红股、转入算加股；卖出、转出算减股
-        }
-        for (const hk in held) {
-          if (held[hk] <= 0) continue;
-          const [cid, acctId] = hk.split("|");
-          const oldKey = `autodiv:${cid}|${tk}|${h.exDate}|${h.dps}`;
-          const key = `autodiv:${cid}|${acctId}|${tk}|${h.exDate}|${h.dps}`;
-          if (db.settings[oldKey] || db.settings[key]) continue;
-          db.settings[key] = 1;
-          db.dividends.push({ id: "adv" + uid(), clientId: cid, accountId: acctId, date: h.exDate, ticker: tk, perShare: h.dps, qty: held[hk], total: r2(held[hk] * h.dps) });
-          created++;
-        }
-      }
-    }
-    if (created) save();
-    if (!silent) status.textContent = created ? `✓ 补记了 ${created} 笔历史股息（已记进出入金）` : "✓ 没有需要补记的股息（都记齐了）";
-    return created;
-  } catch (e) {
-    if (!silent) status.textContent = "补记失败：" + e.message + API_HINT;
-    return 0;
+// ---------- 股息（2026-12-11 起以 Pick@Stock 为准，Dallen 定）----------
+// 以前一次把买过的全部股票（111 支）丢给 Worker 查 Yahoo：Worker 只收前 60 支、Cloudflare 一次最多 50 个请求 -> 大半没查到，也没讲 -> 78 笔股息没记到。
+// 现在分批问 Worker 的 /api/dividends（Pick@Stock，持牌 Bursa 数据；同一天几笔派息已合成一笔），查不到的列出来。
+//   - 同户口、同股票、同一天：已经有股息记录、或以前记过又删掉（settings 的 autodiv 键）-> 不再记。
+//   - 除息日在最近 14 天内、而且没有疑点 -> 自动记（跟以前「ex-date 一到自动入账」一样）。
+//   - 更早的、或你用「存入」记过的 -> 不自动记，列出来给 Dallen 打勾（div-modal）。
+const DIV_BATCH = 15, DIV_AUTO_DAYS = 14;
+let pasUpcoming = [], divPending = [], divMismatch = [], divFailed = [];
+const divCode = tk => { const c = String(db.symbols[tk] || "").replace(/\.KL$/, ""); return /^\d{4}$/.test(c) ? c : ""; };   // 凭单、结构性凭单没有股息
+async function fetchPasDividends(codes, progress) {
+  const data = {}, failed = [];
+  for (let i = 0; i < codes.length; i += DIV_BATCH) {
+    const batch = codes.slice(i, i + DIV_BATCH);
+    if (progress) progress(Math.min(i + DIV_BATCH, codes.length), codes.length);
+    try {
+      const r = await fetch(apiUrl("/api/dividends?codes=" + encodeURIComponent(batch.join(","))));
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = (await r.json()).data || {};
+      for (const c of batch) if (Array.isArray(j[c])) data[c] = j[c]; else failed.push(c);
+    } catch (e) { failed.push(...batch); }
   }
+  return { data, failed };
+}
+// 以前记过、被删掉（或 Dallen 选过「不再问」）的：autodiv 键还在 -> 不再记
+function divGone() {
+  const gone = new Set();
+  for (const k of Object.keys(db.settings)) if (k.startsWith("autodiv:")) {
+    const p = k.slice(8).split("|");
+    if (p.length === 5) gone.add(`${p[0]}|${p[1]}|${p[2]}|${p[3]}`);
+    else if (p.length === 4) gone.add(`${p[0]}|*|${p[1]}|${p[2]}`);   // 迁移前的旧键没有户口
+  }
+  return gone;
+}
+// 你用「存入」记过的股息（例：备注写「XX Dividend」）：同户口、备注有股息 + 这支股的名字、日期前後 60 天
+function manualDivNote(clientId, accountId, ticker, date) {
+  const key = ticker.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5);
+  const hit = (db.cashflows || []).filter(c => c.type === "deposit" && (c.accountId ? c.accountId === accountId : c.clientId === clientId)
+    && /divid|股息|派息/i.test(c.note || "") && (c.note || "").toLowerCase().replace(/[^a-z0-9]/g, "").includes(key)
+    && Math.abs(Date.parse(c.date) - Date.parse(date)) <= 60 * 86400e3);
+  return hit.map(c => `${c.date} 存入 RM ${fmtN(c.amount)}（${c.note}）`).join("、");
+}
+function missingDividends(data) {
+  const tISO = today(), gone = divGone(), out = [], mism = [];
+  const byDay = {};
+  for (const d of db.dividends) { const k = posKey(d) + "|" + d.date; (byDay[k] = byDay[k] || []).push(d); }
+  const groups = {};
+  for (const t of db.transactions) (groups[posKey(t)] = groups[posKey(t)] || []).push(t);
+  for (const gk in groups) {
+    const [clientId, accountId, ticker] = gk.split("|"), code = divCode(ticker), list = code && data[code];
+    if (!list) continue;
+    for (const h of list) {
+      if (!(h.dps > 0) || h.exDate > tISO) continue;
+      let held = 0;
+      for (const t of groups[gk]) if (t.date < h.exDate) held += qtyDelta(t);   // 除息日之前的股数
+      const recs = byDay[gk + "|" + h.exDate];
+      if (recs) {   // 已经有记录：每股总数跟 Pick@Stock 不一样 -> 提醒，不自动改
+        const sum = recs.reduce((a, d) => a + d.perShare, 0);
+        if (Math.abs(sum - h.dps) > 1e-4) mism.push({ clientId, accountId, ticker, date: h.exDate, rec: recs.map(d => d.perShare), dps: h.dps });
+        continue;
+      }
+      if (held <= 0 || gone.has(`${clientId}|${accountId}|${ticker}|${h.exDate}`) || gone.has(`${clientId}|*|${ticker}|${h.exDate}`)) continue;
+      out.push({ clientId, accountId, ticker, code, date: h.exDate, dps: h.dps, held, total: r2(held * h.dps), manual: manualDivNote(clientId, accountId, ticker, h.exDate) });
+    }
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  return { out, mism };
+}
+function recordDividend(x) {
+  db.dividends.push({ id: "adv" + uid(), clientId: x.clientId, accountId: x.accountId, date: x.date, ticker: x.ticker, perShare: x.dps, qty: x.held, total: x.total });
+  db.settings[`autodiv:${x.clientId}|${x.accountId}|${x.ticker}|${x.date}|${x.dps}`] = 1;
+}
+// silent：不写「查股息中」；open：有漏记的就开确认视窗（平常只在当天第一次开网页时自动开）
+async function syncDividends(opt = {}) {
+  const none = { auto: 0, pending: 0, failed: [], ok: false };
+  if (viewerRole === "client") return none;
+  const status = document.getElementById("x-status");
+  if (fastShown) { if (!opt.silent) status.textContent = "正在跟云端同步最新资料，同步好再按一次"; return none; }   // 秒开那几秒画面是旧资料，不能照它记股息
+  const codes = [...new Set(db.transactions.map(t => divCode(t.ticker)).filter(Boolean))];
+  if (!codes.length) return { ...none, ok: true };
+  if (!opt.silent) status.textContent = `查股息中…（Pick@Stock）0/${codes.length}`;
+  const { data, failed } = await fetchPasDividends(codes, (a, b) => { if (!opt.silent) status.textContent = `查股息中…（Pick@Stock）${a}/${b}`; });
+  divFailed = failed;
+  if (failed.length === codes.length) {   // Pick@Stock 完全抓不到 -> 照旧用 i3 的除息列表当备用
+    const n = autoRecordDividends();
+    if (n) save();
+    if (!opt.silent) status.textContent = `⚠️ Pick@Stock 抓不到，这次股息没核对${API_HINT}` + (n ? ` · 照 i3investor 自动入账 ${n} 笔` : "");
+    return { auto: n, pending: 0, failed, ok: false };
+  }
+  const tISO = today();
+  const heldCodes = {};
+  const { pos } = computePortfolio();
+  for (const p of Object.values(pos)) if (p.qty > 0) { const c = divCode(p.ticker); if (c) heldCodes[c] = p.ticker; }
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const dmy = iso => { const [y, m, d] = iso.split("-"); return `${d}-${mon[+m - 1]}-${y}`; };
+  pasUpcoming = [];
+  for (const c in heldCodes) for (const h of data[c] || []) if (h.exDate >= tISO)
+    pasUpcoming.push({ code: c, ticker: heldCodes[c], iso: h.exDate, exDate: dmy(h.exDate), ann: h.annDate ? dmy(h.annDate) : "", dps: h.dps, text: h.text });
+  const { out, mism } = missingDividends(data);
+  const cut = addDays(tISO, -DIV_AUTO_DAYS);
+  const auto = out.filter(x => x.date >= cut && !x.manual);
+  divPending = out.filter(x => !(x.date >= cut && !x.manual));
+  divMismatch = mism;
+  for (const x of auto) recordDividend(x);
+  if (auto.length) save(); else renderExDiv(pos);
+  const snoozed = localStorage.getItem("div-review-snooze") === tISO;
+  if (divPending.length && (opt.open || (isSuper && !snoozed))) openDivReview();
+  if (!opt.silent) status.textContent = (auto.length ? `✓ 自动入账 ${auto.length} 笔股息` : "✓ 查完了，没有新的股息要自动入账")
+    + (divPending.length ? ` · ${divPending.length} 笔漏记的等你确认` : " · 没有漏记的")
+    + (failed.length ? ` · ⚠️ ${failed.length} 支股查不到（${failed.slice(0, 5).join("、")}${failed.length > 5 ? "…" : ""}）` : "");
+  return { auto: auto.length, pending: divPending.length, failed, ok: true };
+}
+function divCheckAll(on) { document.querySelectorAll("#div-list input[type=checkbox]").forEach(b => { b.checked = on; }); divCount(); }
+function divCount() {
+  let n = 0, rm = 0;
+  divPending.forEach((x, i) => { const b = document.getElementById("dv-" + i); if (b && b.checked) { n++; rm += x.total; } });
+  document.getElementById("div-ok").textContent = n ? `记进去打勾的 ${n} 笔（RM ${fmtN(rm)}）` : document.getElementById("div-dismiss").checked ? "全部不记，以後不再问" : "没有打勾的";
+  document.getElementById("div-ok").disabled = !n && !document.getElementById("div-dismiss").checked;
+}
+function openDivReview() {
+  if (!divPending.length) return;
+  const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+  const total = divPending.reduce((a, x) => a + x.total, 0), flagged = divPending.filter(x => x.manual).length;
+  document.getElementById("div-intro").innerHTML = `Pick@Stock 查到 <b>${divPending.length} 笔</b>投资者应该收到、Ptracker 没记的股息，共 <b>RM ${fmtN(total)}</b>。打勾的会记进股息（日期 = 除息日，股数 = 除息前持有的）。`
+    + (flagged ? `<br><span class="gold">⚠️ 有 ${flagged} 笔你可能已经用「存入」记过，预设不打勾 —— 打勾会算两次。</span>` : "")
+    + (divMismatch.length ? `<br><span class="neg">⚠️ 另外 ${divMismatch.length} 笔已经记的跟 Pick@Stock 不一样（不会自动改，请到股息页看）：${divMismatch.map(m => `${esc(acctLabel(accountById(m.accountId)))} ${esc(m.ticker)} ${m.date} 记了 ${m.rec.join(" + ")}，Pick@Stock 写 ${m.dps}`).join("；")}</span>` : "")
+    + (divFailed.length ? `<br>⚠️ ${divFailed.length} 支股这次查不到：${esc(divFailed.join("、"))}` : "");
+  let html = "", lastAcct = "";
+  const order = divPending.map((x, i) => ({ x, i })).sort((p, q) => byClientName(clientById(p.x.clientId), clientById(q.x.clientId)) || String(p.x.accountId).localeCompare(String(q.x.accountId)) || p.x.date.localeCompare(q.x.date));
+  for (const { x, i } of order) {
+    const who = `${clientLabel(clientById(x.clientId))} · ${acctLabel(accountById(x.accountId))}`;
+    if (who !== lastAcct) { html += `<div class="gold" style="margin:10px 0 2px;font-weight:600">${esc(who)}</div>`; lastAcct = who; }
+    html += `<label class="rc-item"><input type="checkbox" id="dv-${i}"${x.manual ? "" : " checked"} onchange="divCount()"><span><b>${esc(x.ticker)}</b> · 除息 ${x.date} · 每股 RM ${x.dps} × ${x.held.toLocaleString()} 股 = <b class="gold">RM ${fmtN(x.total)}</b>`
+      + (x.manual ? `<span class="neg" style="display:block">你可能已经用「存入」记过：${esc(x.manual)}</span>` : "") + `</span></label>`;
+  }
+  document.getElementById("div-list").innerHTML = html;
+  document.getElementById("div-dismiss").checked = false;
+  document.getElementById("div-dismiss").onchange = divCount;
+  divCount();
+  document.getElementById("div-modal").classList.add("show");
+}
+function closeDivReview() {
+  localStorage.setItem("div-review-snooze", today());
+  document.getElementById("div-modal").classList.remove("show");
+}
+function applyDivReview() {
+  if (fastShown) { alert("正在跟云端同步最新资料（通常几秒钟），同步好再按一次。这次什么都没存。"); return; }
+  const drop = document.getElementById("div-dismiss").checked;
+  // 视窗开着的时候资料可能变了（例如别处记了同一笔）：再核对一次，已经有的不记
+  const has = new Set(db.dividends.map(d => posKey(d) + "|" + d.date));
+  let n = 0, skipped = 0;
+  const rest = [];
+  divPending.forEach((x, i) => {
+    const b = document.getElementById("dv-" + i), k = posKeyOf(x.clientId, x.accountId, x.ticker) + "|" + x.date;
+    if (b && b.checked) { if (has.has(k)) { skipped++; return; } recordDividend(x); has.add(k); n++; }
+    else if (drop) db.settings[`autodiv:${x.clientId}|${x.accountId}|${x.ticker}|${x.date}|${x.dps}`] = 1;
+    else rest.push(x);
+  });
+  divPending = rest;
+  save();
+  if (fastShown) return;
+  document.getElementById("div-modal").classList.remove("show");
+  document.getElementById("x-status").textContent = `✓ 记了 ${n} 笔漏记的股息` + (skipped ? `（${skipped} 笔已经有了，没再记）` : "") + (drop ? "，没打勾的以後不再问" : rest.length ? `，还有 ${rest.length} 笔下次再问` : "");
 }
 
 // 红股/拆股自动调整：抓每只股近5年的红股/拆股，按「投资者在 ex-date 当天的持股」补记增加的股数
@@ -4479,7 +4629,7 @@ async function autoRefreshExDiv() {
     document.getElementById("x-status").textContent = `上次更新：${new Date(db.exdiv.fetchedAt).toLocaleString()}`;
     return;
   }
-  try { await refreshExDiv(); } catch (e) {}
+  try { await refreshExDiv(true); } catch (e) {}
 }
 // 红股列表也是 12 小时自动刷新一次
 async function autoRefreshEntitlements() {
@@ -6450,7 +6600,6 @@ setTimeout(checkForUpdate, 15 * 1000);                    // 开网页 15 秒後
 setInterval(checkForUpdate, 30 * 60 * 1000);              // 之後每 30 分钟
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });   // 切回这个分页时
 setInvMode("newClient", "添加投资者 Add Investor");   // 投资者页表单一开始是「加新顾客」
-if (autoRecordDividends() > 0) save(); // 开网页时用现有日历数据补记股息
 startAutoPrices(); // 打开就自动抓价（云端载入后会再抓一次最新的）
 autoRefreshIPO();
 initCloudUI(); // Google 登入后会自动从云端载入；进阶填了密码则在登入回调外也可手动同步

@@ -3,7 +3,7 @@
 //   GET /api/quotes?symbols=1155.KL,5183.KL  -> Yahoo Finance 最新价/闭市价
 //   GET /api/exdividends                     -> i3investor 未来30天 ex-dividend
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-const WORKER_VERSION = "v23-i3-colnames"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
+const WORKER_VERSION = "v24-dividends"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
 const EXDIV_URLS = [
   "https://klse.i3investor.com/web/entitlement/dividend/latestex?sort=ex&dir=asc", // 即将除息（2026-12 起不只 30 天，全部已公布的；由近到远）
   "https://klse.i3investor.com/web/entitlement/dividend/latest",                   // fallback（按公布日期）
@@ -155,10 +155,40 @@ function classifyPas(type) {
   return { kind: null, auto: false }; // "Others" 等含糊类别 -> 交给 i3 判，判不出就人工看
 }
 async function pasEntitlements(code) {
+  // Cloudflare 边缘快取 6 小时（只快取成功的）：每次开网页都会查顾客买过的 100 多支，不要每次都去敲 Pick@Stock
   const r = await fetch(PAS_ENT_URL + encodeURIComponent(code) + "?page=1&rows=200",
-    { headers: { "User-Agent": UA, "Referer": "https://www.pickastock.info/" } });
+    { headers: { "User-Agent": UA, "Referer": "https://www.pickastock.info/" },
+      cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 21600, "300-599": -1 } } });
+  if (!r.ok) throw new Error("pickastock HTTP " + r.status);
   const j = await r.json();
   return Array.isArray(j.items) ? j.items : [];
+}
+// 个股的现金股息（2026-12-11 Dallen 定：顾客持股的股息以 Pick@Stock 为准，i3investor 当备用）
+// GET /api/dividends?codes=5106,1155（一次最多 20 支，每支一个外部请求；Cloudflare 一次最多 50 个）
+//   -> { version, data: { "5106": [{ exDate:"2026-11-12", annDate, dps:0.0235, text }], "9999": { error } } }
+// 同一天几笔派息加成一笔（IJM 2026-06-29 = 0.05 + 0.01；拆开 / 合起来来源写法不同，分开记会记两次）。
+// 金额用 Pick@Stock 的数字栏位 Dividend（RM）；百分比（DividendPerc）、外币、没有数字的 -> dps = null，网站只显示、不自动记。
+const PAS_DIV_YEARS = 6;
+async function pasDividends(code) {
+  const items = await pasEntitlements(code);
+  const from = new Date(Date.now() - PAS_DIV_YEARS * 365.25 * 86400e3).toISOString().slice(0, 10);
+  const byDay = new Map();
+  for (const it of items) {
+    const t = String(it.EntitlementType || "").toUpperCase();
+    if (!(t.includes("DIVIDEND") || t.includes("DISTRIBUTION")) || t.includes("SPECIE")) continue;
+    const exDate = isoFromDMonY(String(it.ExDate || ""));
+    if (!exDate || exDate < from) continue;
+    const desc = String(it.EntitlementDesc || it.EntitlementType || "").trim();
+    const rm = typeof it.Dividend === "number" && it.Dividend > 0 && it.DividendPerc == null
+      && !/\b(USD|SGD|HKD|AUD|GBP|EUR|CNY|RMB)\b|US\$|S\$/i.test(desc) ? it.Dividend : null;
+    if (!byDay.has(exDate)) byDay.set(exDate, { exDate, annDate: isoFromDMonY(String(it.AnnDate || "")), parts: [] });
+    byDay.get(exDate).parts.push({ rm, text: desc || String(it.EntitlementType || "") });
+  }
+  return [...byDay.values()].map(d => ({
+    exDate: d.exDate, annDate: d.annDate,
+    dps: d.parts.every(x => x.rm !== null) ? Math.round(d.parts.reduce((a, x) => a + x.rm, 0) * 1e6) / 1e6 : null,
+    text: d.parts.map(x => x.text).join("；").slice(0, 200),
+  })).sort((a, b) => a.exDate.localeCompare(b.exDate));
 }
 async function i3Entitlements(code) {
   const html = await (await fetch(I3_ENT_URL + encodeURIComponent(code), { headers: { "User-Agent": UA } })).text();
@@ -655,6 +685,15 @@ export default {
           try { out[s] = await splitHistory(s); } catch (e) { out[s] = { error: String(e) }; }
         }));
         return json(out);
+      }
+
+      if (url.pathname === "/api/dividends") {
+        const codes = (url.searchParams.get("codes") || "").split(",").map(c => c.trim()).filter(c => /^\d{4}$/.test(c)).slice(0, 20);
+        const out = {};
+        await Promise.all(codes.map(async c => {
+          try { out[c] = await pasDividends(c); } catch (e) { out[c] = { error: String(e) }; }
+        }));
+        return json({ version: WORKER_VERSION, source: "pickastock", data: out });
       }
 
       if (url.pathname === "/api/divhistory") {
