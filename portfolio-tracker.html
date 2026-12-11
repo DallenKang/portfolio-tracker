@@ -809,27 +809,6 @@
   </div>
 </div>
 
-<!-- 旧交易的佣金（V3-30）：编辑户口按存时，有旧交易的佣金跟设定不一样才跳出来，打勾才改（Dallen 12/11：不要常驻按钮，很少用） -->
-<div id="fee-modal" class="ic-modal" role="dialog" aria-modal="true">
-  <div class="box" style="max-width:900px">
-    <h3 id="fee-title">旧交易的佣金</h3>
-    <p class="hint" id="fee-intro" style="margin:0 0 8px;line-height:1.6"></p>
-    <div id="fee-tools" style="margin:0 0 6px"><button class="action small ghost" onclick="feeCheckAll(true)">全选</button>
-      <button class="action small ghost" onclick="feeCheckAll(false)">全部取消</button></div>
-    <div class="table-wrap" style="max-height:50vh;overflow-y:auto;color-scheme:dark">
-      <table>
-        <thead><tr><th></th><th>日期</th><th>股票</th><th>买 / 卖</th><th class="num">股数</th><th class="num">价格</th><th class="num">成交额</th><th class="num">现在的佣金</th><th class="num">照设定的佣金</th><th class="num">差多少</th></tr></thead>
-        <tbody id="fee-body"></tbody>
-      </table>
-    </div>
-    <p id="fee-sum" style="margin:8px 0 0;line-height:1.6"></p>
-    <div class="rc-btns">
-      <button class="action ghost" onclick="closeFeeCheck()">先不改</button>
-      <button class="action success" id="fee-ok" onclick="applyFeeCheck()">改打勾的</button>
-    </div>
-  </div>
-</div>
-
 <!-- 转仓（V3-10）：同一位投资者把股票从一个户口搬到另一个户口。不是买卖：不收费、没有盈亏、不碰现金 -->
 <div id="xfer-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box">
@@ -2233,92 +2212,6 @@ function netAmount(t) {
 function acctCostMethod(accountId, clientId) {
   return acctCfg(accountId, clientId).costMethod === "fifo" ? "fifo" : "average";
 }
-// ---------- 旧交易的佣金（V3-30）----------
-// 编辑户口按存之後才会问（askFeeCheck）；没有不一样的就什么都不跳。Dallen 12/11：「核对佣金 这个不需要 因为很少使用的」-> 不放按钮
-// 户口的佣金设定改了（例如本来当 CTA 8，其实是 RTL 两级收费），旧交易存的佣金不会跟着变。
-// 列出「现在存的佣金」跟「照现在设定算的佣金」不一样的买卖，打勾才改；只改佣金，印花、清算、其他栏位一律不动。
-// 不列：红股、转仓；note 是「APEX …」的（单据上真的佣金，以单据为准）。calcFees / computePortfolio 只调用。
-let feeCheck = null;   // { acct, rows: [{ id, old, now }], apex }
-function askFeeCheck(acctId) {
-  if (!isSuper || viewerRole === "client" || fastShown) return;
-  const a = accountById(acctId);
-  if (!a) return;
-  const rows = [];
-  let apex = 0;
-  for (const t of db.transactions) {
-    if (t.accountId !== acctId || (t.type !== "buy" && t.type !== "sell")) continue;
-    if (/^APEX /.test(t.note || "")) { apex++; continue; }
-    const old = Number(t.brokerage) || 0, now = calcFees(t.qty * t.price, a).brokerage;
-    if (Math.abs(old - now) >= 0.005) rows.push({ id: t.id, old, now });
-  }
-  const tx = id => db.transactions.find(t => t.id === id);
-  rows.sort((x, y) => tx(x.id).date.localeCompare(tx(y.id).date) || String(tx(x.id).createdAt || "").localeCompare(String(tx(y.id).createdAt || "")));
-  if (!rows.length) return;   // 全部跟设定一样 -> 不打扰
-  feeCheck = { acct: a, rows, apex };
-  renderFeeCheck();
-  document.getElementById("fee-modal").classList.add("show");
-}
-// 这个户口所有股票的已实现盈亏；fix = Map(交易 id -> 佣金)：照改了之後的佣金算（不动真的资料）
-function acctRealized(acctId, fix) {
-  const keep = db.transactions;
-  try {
-    if (fix) db.transactions = keep.map(t => (fix.has(t.id) ? { ...t, brokerage: fix.get(t.id) } : t));
-    return Object.values(computePortfolio().pos).filter(p => (p.accountId || "") === acctId).reduce((a, p) => a + p.realized, 0);
-  } finally { db.transactions = keep; }
-}
-function renderFeeCheck() {
-  const { acct, rows, apex } = feeCheck;
-  const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
-  const c = clientById(acct.clientId);
-  document.getElementById("fee-title").textContent = `旧交易的佣金 · ${c ? clientLabel(c) : ""} · ${acctLabel(acct)}`;
-  document.getElementById("fee-intro").innerHTML = `户口已经存好。这个户口有 <b>${rows.length} 笔</b>旧交易的佣金跟现在的设定不一样，要一起改吗？打勾的才改。<br><span class="gold">如果是<b>从今天起才换新费率</b>，旧交易不用改，按「先不改」。</span><br>现在的设定：<b>${esc(rateLabel(acct))} · 最低 RM ${fmtN(acct.minBrokerage || 0)}</b>。只改佣金，印花、清算和其他都不动。`
-    + (apex ? `<br>单据导入的 ${apex} 笔以单据为准，不列。` : "");
-  const none = !rows.length;
-  document.getElementById("fee-tools").style.display = none ? "none" : "";
-  document.getElementById("fee-ok").style.display = none ? "none" : "";
-  const txOf = id => db.transactions.find(t => t.id === id);
-  const diffTxt = d => `${d < 0 ? "−" : "+"}${fmtN(Math.abs(d))}`;
-  document.getElementById("fee-body").innerHTML = none ? `<tr><td class="empty" colspan="10">✓ 全部跟设定一样</td></tr>` : rows.map((r, i) => {
-    const t = txOf(r.id), d = r.now - r.old;
-    return `<tr><td><input type="checkbox" id="fee-${i}" onchange="feeCount()"></td><td>${esc(t.date)}</td><td><b>${esc(t.ticker)}</b></td>
-      <td>${t.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
-      <td class="num">${t.qty.toLocaleString()}</td><td class="num">${esc(t.price)}</td><td class="num">${fmtN(t.qty * t.price)}</td>
-      <td class="num">${fmtN(r.old)}</td><td class="num"><b>${fmtN(r.now)}</b></td><td class="num ${d < 0 ? "neg" : ""}">${diffTxt(d)}</td></tr>`;
-  }).join("");
-  const old = rows.reduce((a, r) => a + r.old, 0), now = rows.reduce((a, r) => a + r.now, 0);
-  const pl0 = acctRealized(acct.id), pl1 = none ? pl0 : acctRealized(acct.id, new Map(rows.map(r => [r.id, r.now])));
-  const pl = v => `<b class="${v < 0 ? "neg" : "pos"}">${v < 0 ? "−" : ""}RM ${fmtN(Math.abs(v))}</b>`;
-  document.getElementById("fee-sum").innerHTML = none ? "" : `共 <b>${rows.length} 笔</b>：佣金 RM ${fmtN(old)} → <b>RM ${fmtN(now)}</b>（${diffTxt(now - old)}）。全部改的话，这个户口已实现盈亏 ${pl(pl0)} → ${pl(pl1)}。`;
-  feeCount();
-}
-function feeCheckAll(on) { document.querySelectorAll("#fee-body input[type=checkbox]").forEach(b => { b.checked = on; }); feeCount(); }
-function feePicked() { return feeCheck ? feeCheck.rows.filter((r, i) => { const b = document.getElementById("fee-" + i); return b && b.checked; }) : []; }
-function feeCount() {
-  const pick = feePicked(), d = pick.reduce((a, r) => a + r.now - r.old, 0), btn = document.getElementById("fee-ok");
-  btn.textContent = pick.length ? `改打勾的 ${pick.length} 笔（佣金 ${d < 0 ? "−" : "+"}RM ${fmtN(Math.abs(d))}）` : "改打勾的 0 笔";
-  btn.disabled = !pick.length;
-}
-function closeFeeCheck() { document.getElementById("fee-modal").classList.remove("show"); feeCheck = null; }
-function applyFeeCheck() {
-  if (!feeCheck || !isSuper) return;
-  if (fastShown) { alert("正在跟云端同步最新资料（通常几秒钟），同步好再按一次。这次什么都没改。"); return; }
-  const pick = feePicked();
-  if (!pick.length) return;
-  let done = 0, skipped = 0;
-  for (const r of pick) {
-    const t = db.transactions.find(x => x.id === r.id);
-    if (!t || Math.abs((Number(t.brokerage) || 0) - r.old) >= 0.005) { skipped++; continue; }   // 视窗开着时资料被别处改了 -> 不动
-    t.brokerage = r.now;   // 只改佣金
-    done++;
-  }
-  const acct = feeCheck.acct;
-  closeFeeCheck();
-  if (!done) { alert("这几笔的资料刚刚变了，什么都没改。请再编辑一次户口、按存。"); return; }
-  save();
-  if (fastShown) return;
-  setClientResult(`${acctLabel(acct)}：改了 ${done} 笔交易的佣金` + (skipped ? `（${skipped} 笔资料刚变过，没改）` : ""), true);
-}
-
 // ---------- 转仓（V3-10）----------
 // 同一位投资者把股票从一个户口搬到另一个户口。存成一对：转出 xfo<pair>（来源户口）+ 转入 xfi<pair>（目标户口），
 // 价格 0、没有费用 -> netAmount = 0，不碰现金；成本由 computePortfolio 从来源户口照搬过去。
@@ -3136,7 +3029,7 @@ function saveAccount() {
   if (!clientId || !clientById(clientId)) { acctFail("a-client", "请先选投资者"); return; }
   const data = checkAcctForm("a", readAcctForm("a"), clientId, editingAccountId, acctFail);
   if (!data) return;
-  const wasEdit = !!editingAccountId, editedId = editingAccountId;
+  const wasEdit = !!editingAccountId;
   if (editingAccountId) {
     const a = accountById(editingAccountId);
     const moved = a.clientId !== clientId && db.transactions.some(t => t.accountId === editingAccountId);
@@ -3151,7 +3044,6 @@ function saveAccount() {
   if (wasEdit) cancelEditAccount();
   else ["a-accountno", "a-accttype", "a-broker-other"].forEach(id => document.getElementById(id).value = "");
   setAcctResult(`${wasEdit ? "已保存" : "已添加"}：${clientLabel(clientById(clientId))} · ${acctSummary(data)}`, true);
-  if (wasEdit) askFeeCheck(editedId);   // V3-30
 }
 // 户口表单的结果讯息：以前加成功什么都不显示，只是号码那格变空 —— 分不出「成功了」还是「没反应」（11/10）
 function setAcctResult(msg, ok) {
@@ -3462,7 +3354,6 @@ function saveInvAccount() {    // 给某位加户口 / 改户口
   if (fastShown) return;
   cancelEditClient();
   setClientResult(`${editingId ? "已保存" : "已添加"}：${clientLabel(clientById(cid))} · ${acctSummary(data)}`, true);
-  if (editingId) askFeeCheck(editingId);   // V3-30：旧交易的佣金跟设定不一样 -> 问要不要一起改
 }
 function invFormIntoView() { document.getElementById("c-form-title").scrollIntoView({ behavior: "smooth", block: "center" }); }
 function editClient(id) {
