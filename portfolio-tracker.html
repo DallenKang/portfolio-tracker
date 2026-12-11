@@ -5703,6 +5703,32 @@ function shotHeaderX(words) {
   }
   return X;
 }
+// 表头的灰色分隔线（V3-27）：在表头那一条（中心 yc、上下各 1.6u）一个 x 一个 x 量「连续比底色深」有多长。
+// 分隔线是表头格子从上到下整条（实测 real-40 约 2.1u，亮度 232、底色 253～255），字母的直笔只有字高那么长（约 1u）-> 门槛 1.6u。
+// 相邻几个 x 算同一条，取中间。底色 = 这一条里出现最多的亮度；比底色深 12 以上才算（抗锯齿的半格线不算）
+function shotSeparators(bmp, x0, x1, yc, u) {
+  const X0 = Math.max(0, Math.round(x0)), X1 = Math.min(bmp.width, Math.round(x1)), Y0 = Math.max(0, Math.round(yc - 1.6 * u)), Y1 = Math.min(bmp.height, Math.round(yc + 1.6 * u));
+  const w = X1 - X0, h = Y1 - Y0;
+  if (w < 2 || h < 2) return [];
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.drawImage(bmp, X0, Y0, w, h, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, L = new Uint8Array(w * h), hist = new Uint32Array(256);
+  for (let i = 0; i < w * h; i++) { L[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) | 0; hist[L[i]]++; }
+  let bg = 0;
+  for (let v = 1; v < 256; v++) if (hist[v] > hist[bg]) bg = v;
+  const out = [];
+  let run0 = -1;
+  for (let x = 0; x <= w; x++) {
+    let best = 0;
+    if (x < w) { let cur = 0; for (let y = 0; y < h; y++) { if (L[y * w + x] < bg - 12) { if (++cur > best) best = cur; } else cur = 0; } }
+    const on = best >= 1.6 * u;
+    if (on && run0 < 0) run0 = x;
+    if (!on && run0 >= 0) { out.push(X0 + (run0 + x - 1) / 2); run0 = -1; }
+  }
+  return out;
+}
 // 在 x0..x1 这一栏，从 y0 扫到 y1：有深色像素的一段 = 一行字
 function shotBands(bmp, x0, x1, y0, y1, u) {
   const X0 = Math.max(0, Math.round(x0)), X1 = Math.min(bmp.width, Math.round(x1)), Y0 = Math.max(0, Math.round(y0)), Y1 = Math.min(bmp.height, Math.round(y1));
@@ -5832,17 +5858,29 @@ async function shotRead(worker, file, acct, progress) {
     out.name = shotVote(titles.map(t => (t.match(/Portfolio\s*Detail\s*[-–—]\s*([A-Z0-9&\-]+)\.KL\s*\(/) || [])[1] || ""));
     out.titleSeen = (titles.find(t => /Portfolio/i.test(t)) || "").replace(/^.*?Portfolio\s*Detail\s*[-–—]?\s*/i, "").slice(0, 40);
     if (!out.code) { out.reject = "读不清楚股票代号（视窗标题「Portfolio Detail - 股名.KL (代号.KL)」）—— 请把标题也截进去"; return out; }
-    // 表头：Buy 标签下面那一条单独读，照栏位顺序认出每一栏的 x
+    // 表头（V3-27）：栏位界线 = 表头的灰色分隔线（像素找）；表头的字只拿来认「这一格是哪一栏」（两条线中间那一格单独读）。
+    // 以前用「表头字的 x」猜界线：OCR 字框会偏 5～24px（SUNREIT 的 Qty 读到 654、真的在 678）-> 价格那一格切掉一半（2.08 只剩 2）。
+    // 找不到线、或认出来的栏不够 / 顺序不对 -> 整张拒绝，不退回旧的猜法
     const hl = useHdr ? hdB.L : lines.find(L => L.y > buy.y + 0.8 * u && L.y < buy.y + 5 * u && L.w.length >= 4);
-    const hy = hl ? hl.y : buy.y + 2.8 * u, hx0 = Math.max(0, buy.x - 1.5 * u), hbox = [hx0, hy - 1.3 * u, (xR != null ? Math.min(bmp.width, xR + u) : bmp.width) - hx0, 2.6 * u];
-    await worker.setParameters({ tessedit_pageseg_mode: "7", tessedit_char_whitelist: "" });
-    const hr = await worker.recognize(shotCanvas(bmp, hbox, 3 * k), {}, { blocks: true, text: false });
-    const hw = [];
-    for (const b of hr.data.blocks || []) for (const pg of b.paragraphs) for (const l of pg.lines) for (const w of l.words) hw.push({ t: w.text, x: hbox[0] + w.bbox.x0 / (3 * k) });
-    hw.sort((a, b) => a.x - b.x);
-    const X = shotHeaderX(hw);
-    const miss = Object.keys(SHOT_HDR_NEED).filter(q => X[q] == null);
-    if (miss.length) { out.reject = `认不出表头的「${miss.map(q => SHOT_HDR_NEED[q]).join("、")}」栏 —— 请截「Portfolio Detail」整个视窗，表头要完整`; return out; }
+    const hy = hl ? hl.y : buy.y + 2.8 * u, hx0 = Math.max(0, buy.x - 1.5 * u), hx1 = xR != null ? Math.min(bmp.width, xR + u) : bmp.width;
+    const seps = shotSeparators(bmp, hx0, hx1, hy, u), C = {};
+    for (let i = 0; i + 1 < seps.length; i++) {
+      const l = seps[i], r = seps[i + 1];
+      if (r - l < 2.5 * u) continue;
+      const n = (await recText([l + 2, hy - 1.1 * u, r - l - 4, 2.2 * u], 3 * k, "7", "")).toLowerCase().replace(/[^a-z]/g, "");
+      let best = null;
+      for (const [key, label] of SHOT_HDR) {
+        const d = shotLev(n, label), tol = label.length <= 4 ? 1 : 2;
+        if (d <= tol && (!best || d < best.d)) best = { key, d };
+      }
+      if (best && !C[best.key]) C[best.key] = { l, r };
+    }
+    const found = SHOT_HDR.map(([q]) => q).filter(q => C[q]);
+    const miss = ["date", "time", "action", "price", "qty", "fee", "total", "mode"].filter(q => !C[q]);
+    if (miss.length || found.some((q, i) => i && C[q].l < C[found[i - 1]].l)) {
+      out.reject = `表头的分隔线跟栏名对不起来（${miss.length ? `认不出「${miss.map(q => SHOT_HDR_NEED[q]).join("、")}」栏` : "栏位顺序不对"}，找到 ${seps.length} 条线）—— 请截「Portfolio Detail」整个视窗，表头要完整`;
+      return out;
+    }
     // 两个表的范围：表头下面到它自己的「Page No」上面（卖出表下面的股价跑马灯不读）
     // 「Page No」有时读成连在一起的「PageNo:」（V3-24 Dallen 的真图）-> 认不出就会把卖出表一路算到图片最底，连视窗外的线也当成一行
     const pages = wlines.filter(L => /\bPage\s*No/i.test(L.s)).map(L => L.y).sort((a, b) => a - b);
@@ -5854,12 +5892,12 @@ async function shotRead(worker, file, acct, progress) {
     const today = shotLocalToday();
     let rowNo = 0;
     for (const [table, y0, y1] of tables) {
-      const bands = shotBands(bmp, X.date, X.time - 0.45 * u, y0, y1, u);
+      const bands = shotBands(bmp, C.date.l + 2, C.date.r - 2, y0, y1, u);
       if (bands.length > 40) { out.reject = "表格里的行太多、看不懂 —— 请截「Portfolio Detail」整个视窗"; out.rows = []; return out; }
       let lastDate = "";
       for (const [a, b] of bands) {
         if (progress) progress(++rowNo);
-        const yc = (a + b) / 2, box = (x0, x1) => [Math.max(0, x0 - 0.3 * u), yc - 0.9 * u, Math.max(4, x1 - x0 - 0.15 * u), 1.8 * u];
+        const yc = (a + b) / 2, box = q => [C[q].l + 2, yc - 0.9 * u, Math.max(4, C[q].r - C[q].l - 4), 1.8 * u];   // 两条分隔线中间（左右各内缩 2px）
         // 日期、时间：4 / 3 / 5 倍读，凑不到两次一样就再用黑白分明的版本读 4 / 3 / 5 倍（最多六次）。
         // 出现最多次、至少两次、而且没有并列的才收（这个字体的「14」常被读成 19 / 149，多读几次也只收赢面清楚的）
         const vote = async (bx, wl, ok) => {
@@ -5874,16 +5912,16 @@ async function shotRead(worker, file, acct, progress) {
           }
           return { v: "", got };
         };
-        const dv = await vote(box(X.date, X.time), "0123456789-", /^\d{4}-\d{2}-\d{2}$/);
-        const tv = await vote(box(X.time, X.acc), "0123456789:APM", /^\d{1,2}:\d{2}:\d{2}[AP]M$/);
-        const ar = (await recText(box(X.action, X.price), 5 * k, "8", "BUYSEL")).replace(/\s+/g, "");
+        const dv = await vote(box("date"), "0123456789-", /^\d{4}-\d{2}-\d{2}$/);
+        const tv = await vote(box("time"), "0123456789:APM", /^\d{1,2}:\d{2}:\d{2}[AP]M$/);
+        const ar = (await recText(box("action"), 5 * k, "8", "BUYSEL")).replace(/\s+/g, "");
         const act = /SELL/.test(ar) ? "sell" : /BUY/.test(ar) ? "buy" : "";
         // 价格 / 股数 / Trans Fee / Total Value：4 倍读一行，核对不过就 3 倍、5 倍整行再读；整行一起过核对才收
         let nums = null;
         const tried = [];
         for (const sc of [4, 3, 5]) {
           const cells = [];
-          for (const [q, nx] of [["price", "qty"], ["qty", "fee"], ["fee", "total"], ["total", "mode"]]) cells.push((await recText(box(X[q], X[nx]), sc * k, "7", "0123456789.,")).replace(/\s+/g, ""));
+          for (const q of ["price", "qty", "fee", "total"]) cells.push((await recText(box(q), sc * k, "7", "0123456789.,")).replace(/\s+/g, ""));
           tried.push(cells.join(" "));
           if (!cells.every(x => SHOT_NUM.test(x))) continue;
           const [pr, qt, fe, to] = cells.map(x => Number(x.replace(/,/g, "")));
