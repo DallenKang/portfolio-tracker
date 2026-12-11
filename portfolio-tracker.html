@@ -5516,8 +5516,8 @@ function apexRender() {
       const m = S.map[r.stock] || {};
       stock = `<div style="min-width:150px"><b>${esc(r.stock)}</b> →<br><select onchange="apexMapPick(${ni}, this.value)">
           <option value="">— 选 Ptracker 的股票 —</option>
-          ${tickers.map(t => `<option value="${esc(t)}" ${m.ticker === t && !m.isNew ? "selected" : ""}>${esc(t)}</option>`).join("")}
-          <option value="__new" ${m.isNew ? "selected" : ""}>＋ 新股票（就叫 ${esc(r.stock)}）</option></select>
+          <option value="__new" ${m.isNew ? "selected" : ""}>＋ 新股票（就叫 ${esc(r.stock)}）</option>
+          ${tickers.map(t => `<option value="${esc(t)}" ${m.ticker === t && !m.isNew ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
           ${m.isNew ? `<input type="text" placeholder="Bursa 代码，如 5185" value="${esc(m.code || "")}" style="width:110px" onchange="apexMapCode(${ni}, this.value)">` : ""}</div>`;
     }
     const st = APEX_STATE_TEXT[r.state] + (r.state === "manual" ? `<br><span class="hint">打勾 = 用单据的费用更新那一笔（不会多一笔）</span>` : "")
@@ -6115,8 +6115,8 @@ function shotRender() {
         + ` 代号 <input type="text" style="width:80px;min-width:0${codeOk ? "" : ";border:2px solid var(--red)"}" value="${esc(m.code || "")}" onchange="shotMapNew(${ni}, 'code', this.value)">`
         + ` <select onchange="shotMapPick(${ni}, this.value)"><option value="__new" selected>＋ 新股票</option>${tickers.map(t => `<option value="${esc(t)}">改成 Ptracker 的 ${esc(t)}</option>`).join("")}</select>`;
     } else if (!tk) {      // 同代号有两支以上、或 Dallen 取消了：自己选
-      head = `<b>代号 ${esc(g0.code)}</b>${nameRead ? `（${esc(nameRead)}）` : ""} → <select onchange="shotMapPick(${ni}, this.value)"><option value="">— 选 Ptracker 的股票 —</option>
-        ${tickers.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}<option value="__new">＋ 新股票</option></select>`;
+      head = `<b>代号 ${esc(g0.code)}</b>${nameRead ? `（${esc(nameRead)}）` : ""} → <select onchange="shotMapPick(${ni}, this.value)"><option value="">— 选 Ptracker 的股票 —</option><option value="__new">＋ 新股票</option>
+        ${tickers.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select>`;
     } else head = `<b>${esc(tk)}</b>（${esc(g0.code)}）${m ? "" : " · Ptracker 已经有这支（代号一样）"}`;
     head += ` · 截图上买 ${bq.toLocaleString()} 股、卖 ${sq.toLocaleString()} 股、剩 ${(bq - sq).toLocaleString()} 股 · <span id="shot-pl-${ni}"></span>`;
     html += `<tr class="shot-grp"><td colspan="11">${head}</td></tr>`;
