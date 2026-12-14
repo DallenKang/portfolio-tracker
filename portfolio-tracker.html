@@ -745,7 +745,7 @@
 <!-- ============ CASH FLOW 现金账 ============ -->
 <div class="tab" id="tab-cashflow">
   <div class="form-card">
-    <h3>记录出入金 Deposit / Withdraw</h3>
+    <h3 id="cf-form-title">记录出入金 Deposit / Withdraw</h3>
     <div class="form-row">
       <div class="field"><label>投资者 Investor</label><select id="cf-client" onchange="fillAccountSelects(); clientMismatchCheck()"></select></div>
       <div class="field"><label>股票户口 Account</label><select id="cf-account"></select></div>
@@ -753,7 +753,8 @@
       <div class="field"><label>类型 Type</label><select id="cf-type"><option value="deposit">入金 Deposit</option><option value="withdraw">出金 Withdraw</option></select></div>
       <div class="field"><label>金额 Amount (RM)</label><input type="text" inputmode="decimal" id="cf-amount" placeholder="1,000.00" oninput="fmtMoney(this)"></div>
       <div class="field" style="flex:1;min-width:160px"><label>备注 Note（可空）</label><input type="text" id="cf-note" placeholder="如 现金 / 支票"></div>
-      <button class="action success" onclick="addCashflow()">记录</button>
+      <button class="action success" id="cf-add-btn" onclick="addCashflow()">记录</button>
+      <button class="action ghost" id="cf-cancel-btn" style="display:none" onclick="cancelEditCf()">取消</button>
     </div>
     <p class="hint">⚠️ 上方的「股票 Counter」筛选对这一页不生效 —— 出入金跟个别股票无关，只算一支股票的话余额会是假的。<br>
     只需手动记「入金」和「出金」。买卖、股息会自动算进账本（不用重复输入）。买卖盈亏、户口总值会一起显示。</p>
@@ -4815,13 +4816,49 @@ function addCashflow() {
   const note = document.getElementById("cf-note").value.trim();
   if (!clientId || !date || !(amount > 0)) { alert("请填投资者、日期，金额要大于 0"); return; }
   if (!accountId || !accountById(accountId)) { alert("请先选股票户口"); return; }
+  if (editingCfId) {   // V3-34：改原来那一笔（同一个 id），不新增、不删除
+    const c = db.cashflows.find(x => x.id === editingCfId);
+    if (!c) { alert("这笔出入金刚被别处删掉了（可能是另一台电脑），这次没有存。\n\n表单已回到新增；真的要记，请再按一次「记录」。"); cancelEditCf(true); return; }
+    Object.assign(c, { clientId, accountId, date, type, amount, note });
+    save();
+    if (fastShown) return;   // 被「正在同步」挡下（资料已退回、跳了提醒）：表单留着，同步完再按
+    cancelEditCf();
+    return;
+  }
   db.cashflows.push({ id: uid(), clientId, accountId, date, type, amount, note });
   document.getElementById("cf-amount").value = "";
   document.getElementById("cf-note").value = "";
   save();
 }
+// ✏️ 修改出入金（V3-34，做法照交易的 editTx）：载入上面的表单 -> 改 -> 保存修改
+let editingCfId = null;
+function editCashflow(id) {
+  const c = db.cashflows.find(x => x.id === id);
+  if (!c) return;
+  editingCfId = id;
+  document.getElementById("cf-client").value = c.clientId;
+  fillAccountSelects();   // 投资者换了，户口清单要跟着换，才选得到这笔的户口
+  document.getElementById("cf-account").value = c.accountId || "";
+  document.getElementById("cf-date").value = c.date;
+  document.getElementById("cf-type").value = c.type === "withdraw" ? "withdraw" : "deposit";
+  document.getElementById("cf-amount").value = Number(c.amount).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  document.getElementById("cf-note").value = c.note || "";
+  document.getElementById("cf-form-title").textContent = `✏️ 修改出入金：${c.date} ${c.type === "withdraw" ? "出金" : "入金"} ${CCY} ${fmtN(c.amount)}`;
+  document.getElementById("cf-add-btn").textContent = "保存修改";
+  document.getElementById("cf-cancel-btn").style.display = "";
+  clientMismatchCheck();
+  document.getElementById("cf-form-title").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function cancelEditCf(keepValues) {   // 回到新增的样子（取消 = 什么都不改）
+  editingCfId = null;
+  if (!keepValues) { document.getElementById("cf-amount").value = ""; document.getElementById("cf-note").value = ""; }
+  document.getElementById("cf-form-title").textContent = "记录出入金 Deposit / Withdraw";
+  document.getElementById("cf-add-btn").textContent = "记录";
+  document.getElementById("cf-cancel-btn").style.display = "none";
+}
 function delCashflow(id) {
   if (!confirm("确定删除这笔出入金？")) return;
+  if (editingCfId === id) cancelEditCf();   // 正在修改的那笔被删了，表单恢复
   db.cashflows = db.cashflows.filter(c => c.id !== id);
   save();
 }
@@ -4878,7 +4915,7 @@ function renderCashflow(pos, realizedByTx) {
       <td class="num pos">${e.in ? fmtN(e.in) : ""}</td>
       <td class="num neg">${e.out ? fmtN(e.out) : ""}</td>
       <td class="num"><b>${fmtN(bal)}</b></td>
-      <td>${e.del ? `<button class="action danger small" onclick="delCashflow('${e.del}')">删除</button>` : ""}</td></tr>`;
+      <td>${e.del ? `<button class="action small ghost" onclick="editCashflow('${e.del}')">✏️ 编辑</button> <button class="action danger small" onclick="delCashflow('${e.del}')">删除</button>` : ""}</td></tr>`;
   }
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 }
