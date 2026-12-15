@@ -6254,7 +6254,7 @@ async function shotRead(worker, R, file, acct, progress) {
         const act = /SELL/.test(ar) ? "sell" : /BUY/.test(ar) ? "buy" : "";
         // 价格 / 股数 / Trans Fee / Total Value：一种读法读一整行，核对不过就换读法整行再读；整行一起过核对才收（不准一格一格拼凑）。
         // V3-32 加：Total 照它显示的小数位数要完全一样（4216.02 多读一个 1 变 4216.021，以前差 0.001 会过）
-        let nums = null;
+        let nums = null, ipoBad = false;
         const tried = [];
         for (const v of SHOT_V) {
           const cells = [];
@@ -6264,6 +6264,15 @@ async function shotRead(worker, R, file, acct, progress) {
           const [pr, qt, fe, to] = cells.map(x => Number(x.replace(/,/g, "")));
           const calc = table === "buy" ? pr * qt + fe : pr * qt - fe, f = 10 ** (cells[3].split(".")[1] || "").length;
           if (pr > 0 && fe >= 0 && qt > 0 && Number.isInteger(qt) && Math.abs(calc - to) < 0.005 && Math.abs(calc * f - Math.round(to * f)) <= 0.5 + 1e-6) { nums = { price: pr, qty: qt, fee: fe, total: to }; break; }
+          // V3-35：IPO 认购进来的股份，券商在买入表写 Price 0、Trans Fee 0、Total 0（没有价钱）-> 不当读不准，请 Dallen 填 IPO 价。
+          // 只认这个样子（买入表、三个都是 0、股数 > 0 的整数）；别的价格 0 照旧读不准。
+          // 三个 0 没办法核对股数（0 × 股数 = 0 永远对得上）-> 股数要换读法再读、两次一样才收
+          if (table === "buy" && pr === 0 && fe === 0 && to === 0 && qt > 0 && Number.isInteger(qt)) {
+            const qv = await vote(box("qty"), t => t.replace(/,/g, ""), /^\d+$/);
+            if (qv.v && Number(qv.v) === qt) nums = { price: 0, qty: qt, fee: 0, total: 0, ipo: true };
+            else ipoBad = true;
+            break;
+          }
         }
         const row = { shot: out, code: out.code, name: out.name, titleSeen: out.titleSeen, gk: "#" + out.code, table, type: table, bad: "",
           raw: `日期 ${dv.got.map(x => x || "?").join(" / ")}；时间 ${tv.got.map(x => x || "?").join(" / ")}；数字 ${tried.join(" | ")}` };
@@ -6279,7 +6288,8 @@ async function shotRead(worker, R, file, acct, progress) {
         const tm = tv.v.match(/^(\d{1,2}):(\d{2}):(\d{2})([AP])M$/);
         if (!tm || Number(tm[1]) < 1 || Number(tm[1]) > 12 || Number(tm[2]) > 59 || Number(tm[3]) > 59) { bad.push("时间读不准"); row.time = ""; }
         else row.time = `${String(Number(tm[1]) % 12 + (tm[4] === "P" ? 12 : 0)).padStart(2, "0")}:${tm[2]}:${tm[3]}`;
-        if (!nums) bad.push("价格 / 股数 / Trans Fee / Total Value 读不准（价格 × 股数 ± Trans Fee 跟 Total Value 对不上）");
+        if (ipoBad) bad.push("像是 IPO 认购（价格、Trans Fee、Total Value 都是 0），可是股数两次读到的不一样");
+        else if (!nums) bad.push("价格 / 股数 / Trans Fee / Total Value 读不准（价格 × 股数 ± Trans Fee 跟 Total Value 对不上）");
         else Object.assign(row, nums);
         row.bad = bad.join("；");
         out.rows.push(row);
@@ -6363,7 +6373,7 @@ document.addEventListener("paste", e => {
   const files = imgs.map(f => new File([f], `贴上的第 ${++n} 张`, { type: f.type }));
   shotPicked(files, !!S).then(() => { if (shotState && (!S || shotState === S)) shotState.pasted = Math.max(shotState.pasted || 0, n); });
 });
-const shotNote = r => `券商 ${r.date} ${r.time}`;
+const shotNote = r => `券商 ${r.date} ${r.time}${r.ipo ? " IPO" : ""}`;
 const shotCodeMatches = r => { const code = normalizeSymbol(r.code || ""); return code ? Object.keys(db.symbols).filter(t => normalizeSymbol(String(db.symbols[t] || "")) === code) : []; };
 // 股票靠代号认（V3-22）：Ptracker 里代号一样的只有一支 -> 就是它；Ptracker 的旧股票没存代号的，才用读得清楚的股名（两次以上一样）
 function shotAutoTicker(r) {
@@ -6402,6 +6412,7 @@ function shotEval() {
     r.state = ""; r.note = ""; r.tk = null; r.pending = false; r.ticker = null; r.brokerage = r.stamp = r.clearing = null;
     if (r.bad) { r.state = "bad"; continue; }
     if (r.shot.acctAsk && !r.shot.acctOk) { r.state = "acct"; continue; }   // V3-32：户口号码要 Dallen 先对过（上面黄字的勾）
+    if (r.ipo) r.price = r.ipoPrice || 0;   // V3-35：IPO 认购：价格 = Dallen 填的 IPO 价（没填 = 0，下面会挡）
     r.tk = shotTicker(r);
     const m = S.map[r.gk];
     r.pending = !r.tk && !!(m && m.isNew);   // 新股票还没填好名字：照样打勾，但不能按导入
@@ -6412,13 +6423,17 @@ function shotEval() {
     seen.add(key);
     const f = calcFees(r.qty * r.price, acct);   // 只调用现有规则：佣金、印花、清算都照户口设定（截图的 Trans Fee 不准，不用）
     r.brokerage = f.brokerage; r.stamp = f.stamp; r.clearing = f.clearing;
+    if (r.ipo) r.brokerage = r.stamp = r.clearing = 0;   // IPO 认购不收佣金、印花、清算（Dallen 以前手打 IPO 也是三项 0）
     if (!r.tk && !r.pending) { r.state = "needname"; continue; }
     if (r.tk) {
       const mine = db.transactions.filter(x => x.accountId === acct.id && x.date === r.date && x.ticker === r.tk && x.type === r.type);
       if (mine.some(x => x.note === shotNote(r))) { r.state = "done"; continue; }
-      const same = mine.find(x => x.qty === r.qty && Math.abs(x.price - r.price) < 1e-9);
+      // IPO 认购还没填价（图上没有价钱）：同户口、同一天、同股票、买、同股数的就算已经有了（不会再导入一次）
+      const ipoNoPrice = r.ipo && !(r.price > 0);
+      const same = mine.find(x => x.qty === r.qty && (ipoNoPrice || Math.abs(x.price - r.price) < 1e-9));
       if (same) { r.state = "exists"; r.note = `Ptracker 已经有：${same.date} ${same.type === "buy" ? "买" : "卖"} ${same.ticker} ${same.qty.toLocaleString()} @ ${same.price}（${same.note || "手打的"}）`; continue; }
     }
+    if (r.ipo && !(r.price > 0)) { r.state = "ipo"; continue; }   // 没填 IPO 价：不能导入、也不算进持仓
     r.state = "ok";
   }
   for (const x of shotShortList(S.rows.filter(r => r.state === "ok"))) {
@@ -6435,6 +6450,7 @@ const SHOT_STATE_TEXT = {
   short: `<span class="neg">持仓不够</span>`,
   bad: `<span class="neg">读不准，请对截图</span>`,
   dup: `<span class="hint">截图重叠，只算一次</span>`,
+  ipo: `<span class="gold">IPO 认购：请填 IPO 价</span>`,
   acct: `<span class="gold">先对一下户口号码（上面黄字打勾）</span>`,
 };
 function shotRender() {
@@ -6469,6 +6485,7 @@ function shotRender() {
       const box = r.state === "ok" ? `<input type="checkbox" id="shx-${r.i}"${r.off ? "" : " checked"} onchange="shotCount()">` : "";
       const n = (v, d) => (v == null || isNaN(v) ? "-" : d ? Number(v).toFixed(d) : fmtN(v));
       const st = (r.state === "ok" && r.pending ? `<span class="gold">填好名字就可导入</span>` : SHOT_STATE_TEXT[r.state])
+        + (r.ipo && ["ipo", "ok", "short"].includes(r.state) ? `${r.state === "ipo" ? "" : `<br><span class="hint">IPO 认购：佣金、印花、清算 0</span>`}<br>IPO 价 <input type="text" inputmode="decimal" style="width:80px;min-width:0${r.ipoPrice > 0 ? "" : ";border:2px solid var(--red)"}" placeholder="例如 0.20" value="${r.ipoPrice || ""}" onchange="shotIpoPrice(${r.i}, this.value)">` : "")
         + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
         + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
       html += `<tr><td>${box}</td><td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
@@ -6485,7 +6502,7 @@ function shotRender() {
   const rej = S.shots.filter(x => x.reject);
   document.getElementById("shot-summary").innerHTML = `读了 ${S.shots.length} 张截图${rej.length ? `（<b>${rej.length} 张整张不导入</b>，原因在下面）` : ""}，共 <b>${S.rows.length - S.dup} 笔交易</b>`
     + (S.dup ? `（另有 ${S.dup} 笔是截图重叠，只算一次）` : "")
-    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}${c("acct") ? `、要先对户口号码 ${c("acct")}` : ""}。`
+    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}${c("acct") ? `、要先对户口号码 ${c("acct")}` : ""}${c("ipo") ? `、IPO 要填价 ${c("ipo")}` : ""}。`
     + `<br>佣金、印花、清算照这个户口在 Ptracker 的设定算（跟手打一样）；截图的 Trans Fee、Total Value 只拿来核对价格、股数读得准不准，不会记进去。`
     + `<br><b>⚠️ 请跟券商画面的 TotalQtySold 对一下；有第 2 页（Page No）的要一起截。</b>`;
   document.getElementById("shot-rejected").innerHTML = rej.map(x => `❌ ${esc(x.file)}：${esc(x.reject)}`)
@@ -6528,6 +6545,13 @@ function shotMapNew(ni, field, v) {
   const S = shotState, m = S.map[S.groups[ni]];
   if (!m || !m.isNew) return;
   m[field] = field === "code" ? String(v || "").trim().toUpperCase().replace(/\.KL$/, "") : String(v || "").trim().toUpperCase();
+  shotEval();
+}
+function shotIpoPrice(i, v) {   // V3-35：Dallen 填的 IPO 价（> 0 才算填好）
+  const S = shotState, r = S && S.rows.find(x => x.i === i);
+  if (!r || !r.ipo) return;
+  const p = parseFloat(String(v || "").replace(/,/g, ""));
+  r.ipoPrice = p > 0 ? p : null;
   shotEval();
 }
 function shotAcctOk(i, on) { const S = shotState, sh = S && S.shots[i]; if (!sh || !sh.acctAsk) return; sh.acctOk = !!on; shotEval(); }
