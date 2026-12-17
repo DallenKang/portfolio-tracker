@@ -5692,11 +5692,12 @@ function apexEval() {
   // 卖出检查（跟手动记交易一样）：同一份单据同一天先买後卖的，先把买的算进去
   const extra = {};
   const pk = r => posKeyOf(r.acct.clientId, r.acct.id, r.ticker);
-  for (const r of S.rows) if (r.state === "ok" && r.type === "buy") extra[pk(r)] = (extra[pk(r)] || 0) + r.qty;
+  // V3-36：只算打勾的（勾了买入、持仓够了，後面的卖出就变成可以勾）
+  for (const r of S.rows) if ((r.state === "ok" || r.state === "fee") && r.type === "buy" && apexChecked(r)) extra[pk(r)] = (extra[pk(r)] || 0) + r.qty;
   for (const r of S.rows) if ((r.state === "ok" || r.state === "fee") && r.type === "sell") {
     const have = ((pos[pk(r)] || {}).qty || 0) + (extra[pk(r)] || 0);
     if (r.qty > have + 1e-9) { r.state = "short"; r.note = `目前只有 ${have.toLocaleString()} 股`; }
-    else extra[pk(r)] = (extra[pk(r)] || 0) - r.qty;
+    else if (apexChecked(r)) extra[pk(r)] = (extra[pk(r)] || 0) - r.qty;
   }
   for (const r of S.rows) if (r.fix === "late" && !["fix", "dupacct", "done", "foreign"].includes(r.state))
     r.note = `APEX 补记 ${r.origDate} 的交易（单据晚一天才入账）：导入会记在 ${r.origDate}，预设不打勾，对过单据再勾` + (r.note ? `。${r.note}` : "");
@@ -5714,6 +5715,11 @@ const APEX_STATE_TEXT = {
   fix: `<span class="neg">APEX 更正旧交易，不能导入</span>`,
   foreign: `<span class="neg">不是一般的马股交易，不能导入</span>`,
 };
+// V3-36：每一行都有勾选框（勾 = 这次记、不勾 = 这次不记，不记住）。r.chk = 他按过的勾；没按过就照预设
+//   可以勾：可以导入的那几种 + 要配对股名（预设不勾；选了股票自动打勾）；其他（已导入过、持仓不够…）灰色按不了
+function apexTickable(r) { return apexPickable(r) || r.state === "needname"; }
+function apexChecked(r) { return apexTickable(r) && (r.chk !== undefined ? r.chk : r.state === "ok" && r.fix !== "late"); }   // 补记的预设不勾（V3-19）
+function apexTick(i, on) { const r = apexState && apexState.rows[i]; if (!r) return; r.chk = !!on; apexEval(); }
 function apexRender() {
   const S = apexState;
   const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
@@ -5721,17 +5727,17 @@ function apexRender() {
   S.names = [...new Set(S.rows.filter(r => r.state === "needname" || (S.map[r.stock] && !apexKnownTicker(r.stock))).map(r => r.stock))];
   let html = S.rows.length ? "" : `<tr><td class="empty" colspan="11">这份单据里没有 Ptracker 的顾客</td></tr>`;
   S.rows.forEach((r, i) => {
-    const pickable = r.state === "ok" || r.state === "fee" || r.state === "manual" || (r.state === "hand" && r.canReplace);
-    const box = pickable ? `<input type="checkbox" id="apx-${i}" ${r.state === "ok" && r.fix !== "late" ? "checked" : ""} onchange="apexCount()">` : "";   // 补记的预设不勾（V3-19）
+    const tick = apexTickable(r), on = apexChecked(r), noName = on && r.state === "needname";
+    const box = `<input type="checkbox" id="apx-${i}" ${on ? "checked" : ""} ${tick ? "" : `disabled title="不能记：${esc(APEX_STATE_LABEL[r.state] || r.state)}"`} onchange="apexTick(${i}, this.checked)">`;
     let stock = esc(r.ticker || r.stock);
     const ni = S.names.indexOf(r.stock);
     if (ni >= 0) {   // 单据的简称 Ptracker 没有：配对一次，下次不再问
       const m = S.map[r.stock] || {};
-      stock = `<div style="min-width:150px"><b>${esc(r.stock)}</b> →<br><select onchange="apexMapPick(${ni}, this.value)">
+      stock = `<div style="min-width:150px"><b>${esc(r.stock)}</b> →<br><select onchange="apexMapPick(${ni}, this.value)"${noName ? ` style="border:2px solid var(--red)"` : ""}>
           <option value="">— 选 Ptracker 的股票 —</option>
           <option value="__new" ${m.isNew ? "selected" : ""}>＋ 新股票（就叫 ${esc(r.stock)}）</option>
           ${tickers.map(t => `<option value="${esc(t)}" ${m.ticker === t && !m.isNew ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
-          ${m.isNew ? `<input type="text" placeholder="Bursa 代码，如 5185" value="${esc(m.code || "")}" style="width:110px" onchange="apexMapCode(${ni}, this.value)">` : ""}</div>`;
+          ${m.isNew ? `<input type="text" placeholder="Bursa 代码，如 5185" value="${esc(m.code || "")}" style="width:110px" onchange="apexMapCode(${ni}, this.value)">` : ""}${noName ? `<br><span class="neg">先选股票</span>` : ""}</div>`;
     }
     const st = APEX_STATE_TEXT[r.state] + (r.state === "manual" ? `<br><span class="hint">打勾 = 用单据的费用更新那一笔（不会多一笔）</span>` : "")
       + (r.state === "hand" && r.canReplace ? `<br><span class="hint">打勾 = 用单据这一笔取代手打的（删掉手打的、记单据这笔，带单号）</span>` : "")
@@ -5763,12 +5769,15 @@ function apexMapPick(ni, v) {
   if (!v) delete apexState.map[name];
   else if (v === "__new") apexState.map[name] = { isNew: true, ticker: null, code: "" };
   else apexState.map[name] = { ticker: v };
+  // V3-36：配对 / 改配对 -> 这支股每一行的勾清掉、照新状态的预设（变成可导入的就打勾；补记、手打过、可能已手动记过、费用对不上照旧不勾，要他自己勾）
+  for (const r of apexState.rows) if (r.stock === name) delete r.chk;
   apexEval();
 }
 function apexMapCode(ni, code) {
   const name = apexState.names[ni];
   const c = String(code || "").trim().toUpperCase();
   apexState.map[name] = { isNew: true, code: c, ticker: c ? name : null };   // 新股票：名字用单据的简称，代码存进 db.symbols 才抓得到价
+  for (const r of apexState.rows) if (r.stock === name) delete r.chk;   // V3-36：同上，照新状态的预设
   apexEval();
 }
 function closeApex() { document.getElementById("apex-modal").classList.remove("show"); apexState = null; }
@@ -5779,6 +5788,12 @@ function importApex() {
   if (fastShown) { alert("正在跟云端同步最新资料（通常几秒钟），同步好再按一次。这次什么都没存。"); return; }
   const picked = S.rows.filter((r, i) => { const b = document.getElementById("apx-" + i); return b && b.checked; });
   if (!picked.length) { alert("没有打勾的"); return; }
+  // V3-36：打了勾、还没选股票 -> 挡下，讲是哪几行
+  const noName = picked.filter(r => r.state === "needname");
+  if (noName.length) {
+    alert(`有 ${noName.length} 行打了勾、还没选股票：\n${noName.map(r => `• ${r.client} ${r.acct ? clientLabel(clientById(r.acct.clientId)) : ""} ${r.type === "buy" ? "买" : "卖"} ${r.stock} ${r.qty.toLocaleString()} 股`).join("\n")}\n\n先选股票（或把勾拿掉）再按导入。这次什么都没存。`);
+    return;
+  }
   // 取代手打的：同一组要一起勾（只勾一半，手打的删掉了、单据只记一部分，股数就不对了）
   for (const g of new Set(picked.filter(r => r.state === "hand").map(r => r.group))) {
     const all = S.rows.filter(r => r.group === g && r.state === "hand");
@@ -6609,7 +6624,7 @@ function apexEntry(status, done) {
   const resultOf = r => {
     if (status === "预览中") return "预览中";
     if (picked && picked.has(r)) return r.state === "manual" ? "已更新费用" : r.state === "hand" ? "已取代手打" : "已导入";
-    if (apexPickable(r)) return "没导入：没有打勾";
+    if (apexPickable(r) || r.state === "needname") return "没导入：没有打勾";
     if (r.state === "hand") return "没导入：这天已经手打过（股数跟单据不一样）";
     if (r.state === "fix") return "没导入：APEX 更正旧交易（要手动改）";
     if (r.state === "foreign") return "没导入：非一般马股交易（要手动处理）";
