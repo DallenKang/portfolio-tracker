@@ -77,7 +77,10 @@
   body.not-super .apex-only, body.client-mode .apex-only { display: none !important; }
   #apex-drop.dragging { outline: 2px dashed var(--blue); outline-offset: -2px; background: rgba(52, 152, 219, 0.08); }
   #apex-drop.dragging::after { content: "放开就读（APEX 单据 PDF，或券商截图 PNG / JPG）"; display: block; margin-top: 8px; color: var(--blue); font-weight: 600; }
-  #apex-modal .box, #shot-modal .box { max-width: 1000px; }
+  #apex-modal .box, #shot-modal .box { max-width: min(96vw, 1600px); }   /* V3-37：电脑上放宽，「状态」不用横向滑 */
+  /* V3-37：「状态」放在勾选框後面第二栏，可以换行、宽度有上限（原因一眼看得到） */
+  #apex-modal td.st-cell, #shot-modal td.st-cell { white-space: normal; min-width: 150px; max-width: 240px; line-height: 1.45; }
+  #apex-body select { max-width: 200px; }
   #shot-body tr.shot-grp td { background: var(--card2); border-top: 2px solid var(--border); padding-top: 10px; white-space: normal; line-height: 2; }
   #shot-body tr.shot-grp select { max-width: 200px; }
   #shot-modal .shot-chk { color: var(--muted); }
@@ -835,8 +838,8 @@
     <p class="hint" id="apex-summary" style="margin:0 0 8px;line-height:1.6"></p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th></th><th>户口</th><th>投资者</th><th>买 / 卖</th><th>股票</th><th class="num">股数</th><th class="num">价格</th>
-          <th class="num">佣金</th><th class="num">印花</th><th class="num">清算</th><th>状态</th></tr></thead>
+        <thead><tr><th></th><th>状态</th><th>投资者</th><th>买 / 卖</th><th>股票</th><th class="num">股数</th><th class="num">价格</th>
+          <th class="num">佣金</th><th class="num">印花</th><th class="num">清算</th></tr></thead>
         <tbody id="apex-body"></tbody>
       </table>
     </div>
@@ -856,8 +859,8 @@
     <div id="shot-rejected" class="hint" style="margin:0 0 8px;line-height:1.6"></div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th></th><th>买 / 卖</th><th>日期 时间</th><th class="num">价格</th><th class="num">股数</th><th class="num shot-chk" title="截图上的数字，只拿来核对价格、股数读得准不准，不会记进 Ptracker">Trans Fee（只核对）</th><th class="num shot-chk" title="截图上的数字，只拿来核对价格、股数读得准不准，不会记进 Ptracker">Total Value（只核对）</th>
-          <th class="num">佣金</th><th class="num">印花</th><th class="num">清算</th><th>状态</th></tr></thead>
+        <thead><tr><th></th><th>状态</th><th>买 / 卖</th><th>日期 时间</th><th class="num">价格</th><th class="num">股数</th><th class="num shot-chk" title="截图上的数字，只拿来核对价格、股数读得准不准，不会记进 Ptracker">Trans Fee（只核对）</th><th class="num shot-chk" title="截图上的数字，只拿来核对价格、股数读得准不准，不会记进 Ptracker">Total Value（只核对）</th>
+          <th class="num">佣金</th><th class="num">印花</th><th class="num">清算</th></tr></thead>
         <tbody id="shot-body"></tbody>
       </table>
     </div>
@@ -5725,7 +5728,7 @@ function apexRender() {
   const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const tickers = [...new Set([...Object.keys(db.symbols), ...db.transactions.map(t => t.ticker)])].sort();
   S.names = [...new Set(S.rows.filter(r => r.state === "needname" || (S.map[r.stock] && !apexKnownTicker(r.stock))).map(r => r.stock))];
-  let html = S.rows.length ? "" : `<tr><td class="empty" colspan="11">这份单据里没有 Ptracker 的顾客</td></tr>`;
+  let html = S.rows.length ? "" : `<tr><td class="empty" colspan="10">这份单据里没有 Ptracker 的顾客</td></tr>`;
   S.rows.forEach((r, i) => {
     const tick = apexTickable(r), on = apexChecked(r), noName = on && r.state === "needname";
     const box = `<input type="checkbox" id="apx-${i}" ${on ? "checked" : ""} ${tick ? "" : `disabled title="不能记：${esc(APEX_STATE_LABEL[r.state] || r.state)}"`} onchange="apexTick(${i}, this.checked)">`;
@@ -5742,10 +5745,11 @@ function apexRender() {
     const st = APEX_STATE_TEXT[r.state] + (r.state === "manual" ? `<br><span class="hint">打勾 = 用单据的费用更新那一笔（不会多一笔）</span>` : "")
       + (r.state === "hand" && r.canReplace ? `<br><span class="hint">打勾 = 用单据这一笔取代手打的（删掉手打的、记单据这笔，带单号）</span>` : "")
       + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
-    html += `<tr><td>${box}</td><td>${esc(r.client)}</td><td>${r.acct ? clientLabel(clientById(r.acct.clientId)) : "-"}</td>
+    // V3-37：「户口」栏拿掉（投资者那格本来就是「[号码] 名字」；对不到户口的写单据上的号码），「状态」放第二栏
+    html += `<tr><td>${box}</td><td class="st-cell">${st}</td><td>${r.acct ? clientLabel(clientById(r.acct.clientId)) : esc(r.client)}</td>
       <td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td><td>${stock}</td>
       <td class="num">${r.qty.toLocaleString()}</td><td class="num">${r.price.toFixed(4)}</td>
-      <td class="num">${fmtN(r.brokerage)}</td><td class="num">${r.acct && r.stamp != null ? fmtN(r.stamp) : "-"}</td><td class="num">${r.acct && r.clearing != null ? fmtN(r.clearing) : "-"}</td><td>${st}</td></tr>`;
+      <td class="num">${fmtN(r.brokerage)}</td><td class="num">${r.acct && r.stamp != null ? fmtN(r.stamp) : "-"}</td><td class="num">${r.acct && r.clearing != null ? fmtN(r.clearing) : "-"}</td></tr>`;
   });
   document.getElementById("apex-body").innerHTML = html;
   document.getElementById("apex-title").textContent = `📄 APEX 成交单 · ${S.date}`;
@@ -6503,10 +6507,10 @@ function shotRender() {
         + (r.ipo && ["ipo", "ok", "short"].includes(r.state) ? `${r.state === "ipo" ? "" : `<br><span class="hint">IPO 认购：佣金、印花、清算 0</span>`}<br>IPO 价 <input type="text" inputmode="decimal" style="width:80px;min-width:0${r.ipoPrice > 0 ? "" : ";border:2px solid var(--red)"}" placeholder="例如 0.20" value="${r.ipoPrice || ""}" onchange="shotIpoPrice(${r.i}, this.value)">` : "")
         + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
         + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
-      html += `<tr><td>${box}</td><td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
+      html += `<tr><td>${box}</td><td class="st-cell">${st}</td><td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
         <td>${esc(r.date || "?")} ${esc(r.time || "")}</td><td class="num">${n(r.price, 4)}</td><td class="num">${r.qty ? Number(r.qty).toLocaleString() : "-"}</td>
         <td class="num shot-chk">${n(r.fee)}</td><td class="num shot-chk">${n(r.total)}</td>
-        <td class="num">${n(r.brokerage)}</td><td class="num">${n(r.stamp)}</td><td class="num">${n(r.clearing)}</td><td>${st}</td></tr>`;
+        <td class="num">${n(r.brokerage)}</td><td class="num">${n(r.stamp)}</td><td class="num">${n(r.clearing)}</td></tr>`;   // V3-37：「状态」放第二栏
     }
   });
   document.getElementById("shot-body").innerHTML = html;
