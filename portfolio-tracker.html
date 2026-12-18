@@ -664,7 +664,7 @@
       <div class="field"><label>投资者 Investor</label><select id="t-client" onchange="fillAccountSelects(); autoFees(); clientMismatchCheck()"></select></div>
       <div class="field"><label>股票户口 Account</label><select id="t-account" onchange="autoFees()"></select></div>
       <div class="field"><label>日期 Date</label><input type="date" id="t-date"></div>
-      <div class="field"><label>类型</label><select id="t-type" onchange="autoFees()"><option value="buy">买入 Buy</option><option value="sell">卖出 Sell</option></select></div>
+      <div class="field"><label>类型</label><select id="t-type" onchange="autoFees()"><option value="buy">买入 Buy</option><option value="sell">卖出 Sell</option><option value="xferin">转入（别家券商 / IPO）</option></select></div>
       <div class="field"><label>股票 Counter</label><input type="text" id="t-ticker" list="tickerList" placeholder="如 PARAGON" style="text-transform:uppercase" oninput="prefillCode()" onchange="syncCodeToTicker()"><datalist id="tickerList"></datalist></div>
       <div class="field"><label>Bursa 代码 Code</label><input type="text" id="t-code" placeholder="如 9407" style="text-transform:uppercase" oninput="markCodeOwner()"></div>
       <div class="field"><label>股数 Qty</label><input type="text" inputmode="numeric" id="t-qty" placeholder="1,000" oninput="fmtQty(this); autoFees()"></div>
@@ -766,12 +766,13 @@
   <div class="cards">
     <div class="card"><div class="label">总入金 Deposits</div><div class="value" id="cf-dep">-</div></div>
     <div class="card"><div class="label">总出金 Withdrawals</div><div class="value" id="cf-wd">-</div></div>
+    <div class="card"><div class="label">转入股票 Transfers in</div><div class="value" id="cf-xin">-</div></div>
     <div class="card"><div class="label">已实现盈亏 Realized P/(L)</div><div class="value" id="cf-realised">-</div></div>
     <div class="card"><div class="label">股息 Dividends</div><div class="value gold" id="cf-div">-</div></div>
     <div class="card"><div class="label">现金余额 Cash Balance</div><div class="value" id="cf-cash">-</div></div>
     <div class="card"><div class="label">市值 Market Value</div><div class="value" id="cf-mv">-</div></div>
     <div class="card"><div class="label">户口总值 Account Equity</div><div class="value" id="cf-equity">-</div></div>
-    <div class="card"><div class="label">真正赚亏 True P/L（总值−净入金）</div><div class="value" id="cf-true">-</div></div>
+    <div class="card"><div class="label">真正赚亏 True P/L（总值−净入金−转入）</div><div class="value" id="cf-true">-</div></div>
   </div>
 
   <h2 class="section">账本 Passbook <span class="hint" id="cf-ledger-hint" style="font-weight:400"></span></h2>
@@ -2220,6 +2221,21 @@ function acctCostMethod(accountId, clientId) {
 // 同一位投资者把股票从一个户口搬到另一个户口。存成一对：转出 xfo<pair>（来源户口）+ 转入 xfi<pair>（目标户口），
 // 价格 0、没有费用 -> netAmount = 0，不碰现金；成本由 computePortfolio 从来源户口照搬过去。
 function isTransfer(t) { return t.type === "transfer_out" || t.type === "transfer_in"; }
+// ---------- 股票转入（V3-38，Dallen 12/18 定）----------
+// 「转入」= 股份进到这个户口，但钱不是从这个户口出：别家券商转过来、IPO（「IPO是顾客从自己的银行先扣钱的」）。
+// 存法（不改後台、不改 computePortfolio / calcFees）：type 照旧 "buy"、佣金 / 印花 / 清算 0（成本 = 股数 × 价格，以後卖出照样算盈亏）；
+// note 结尾加固定记号 XFER_IN_TAG。V3-35 截图导入的 IPO（note「券商 日期 时间 IPO」）也算转入。
+// 出入金页：现金不扣转入；真正赚亏 = 户口总值 −（净入金 + 转入股票的成本）
+const XFER_IN_TAG = "[转入]";
+const XFER_IPO_NOTE = /^券商 \S+ \S+ IPO$/;
+function isXferIn(t) { const n = String((t && t.note) || ""); return !!t && t.type === "buy" && (n.endsWith(XFER_IN_TAG) || XFER_IPO_NOTE.test(n)); }
+// 加 / 拿掉记号（原本的备注留着）；改回普通买入时 IPO 那种也把「 IPO」拿掉，不然还会被当成转入
+function noteWithXferIn(note, on) {
+  const base = String(note || "").replace(/\s*\[转入\]$/, "").trim();
+  return on ? (base ? base + " " : "") + XFER_IN_TAG : base.replace(/^(券商 \S+ \S+) IPO$/, "$1");
+}
+// 比对「这笔导入过没有」用：记号、「 IPO」都不算（不然切了转入 / 普通买入，再上传就认不出、重复导入）
+const noteKey = n => String(n || "").replace(/\s*\[转入\]$/, "").replace(/^(券商 \S+ \S+) IPO$/, "$1").trim();
 function pairOf(t) { return String(t.id).slice(3); }
 // 这笔让持股加几股：卖出、转出是减；买入、红股、转入是加
 function qtyDelta(t) { return t.type === "sell" || t.type === "transfer_out" ? -t.qty : t.qty; }
@@ -3439,7 +3455,14 @@ function saveSettings() {
 }
 
 // ---------- Transactions ----------
+// V3-38：类型选「转入」-> 佣金、印花、清算一律 0、不能改；换回买入 / 卖出 -> 照户口规则重算
+function feeLock() {
+  const xin = document.getElementById("t-type").value === "xferin";
+  for (const id of ["t-brokerage", "t-stamp", "t-clearing"]) { const el = document.getElementById(id); el.readOnly = xin; if (xin) el.value = 0; }
+  return xin;
+}
 function autoFees() {
+  if (feeLock()) { updatePreview(); return; }   // 转入：费用 0
   // 费率跟着【户口】走（不同股票行收费不一样），不再是投资者层级
   const c = accountById(document.getElementById("t-account").value);
   const qty = parseFloat(document.getElementById("t-qty").value.replace(/,/g, ""));
@@ -3472,7 +3495,8 @@ function updatePreview() {
       : ` &nbsp;·&nbsp; Rate: <b>Flat ${clientRate(c, gross)}%</b>`;
   }
   document.getElementById("t-preview").innerHTML =
-    `Gross: <b>${fmt(gross)}</b>${rateInfo} &nbsp;·&nbsp; 费用合计: <b>${fmt(t.brokerage + t.stamp + t.clearing)}</b> &nbsp;·&nbsp; Net Amount: <b>${fmt(netAmount(t))}</b> ${type === "buy" ? "(付出)" : "(收到)"}`;
+    type === "xferin" ? `📥 转入成本: <b>${fmt(gross)}</b>（股数 × 每股成本；佣金、印花、清算 0；不扣户口现金）`
+    : `Gross: <b>${fmt(gross)}</b>${rateInfo} &nbsp;·&nbsp; 费用合计: <b>${fmt(t.brokerage + t.stamp + t.clearing)}</b> &nbsp;·&nbsp; Net Amount: <b>${fmt(netAmount(t))}</b> ${type === "buy" ? "(付出)" : "(收到)"}`;
 }
 ["t-brokerage", "t-stamp", "t-clearing"].forEach(id => document.getElementById(id).addEventListener("input", updatePreview));
 
@@ -3482,12 +3506,13 @@ function addTransaction() {
   const date = document.getElementById("t-date").value;
   const ticker = document.getElementById("t-ticker").value.trim().toUpperCase();
   const code = document.getElementById("t-code").value.trim().toUpperCase();
-  const type = document.getElementById("t-type").value;
+  const xin = document.getElementById("t-type").value === "xferin";   // V3-38：转入 = 存成买入 + 记号、费用 0
+  const type = xin ? "buy" : document.getElementById("t-type").value;
   const qty = parseFloat(document.getElementById("t-qty").value.replace(/,/g, ""));
   const price = parseFloat(document.getElementById("t-price").value);
-  const brokerage = parseFloat(document.getElementById("t-brokerage").value) || 0;
-  const stamp = parseFloat(document.getElementById("t-stamp").value) || 0;
-  const clearing = parseFloat(document.getElementById("t-clearing").value) || 0;
+  const brokerage = xin ? 0 : parseFloat(document.getElementById("t-brokerage").value) || 0;
+  const stamp = xin ? 0 : parseFloat(document.getElementById("t-stamp").value) || 0;
+  const clearing = xin ? 0 : parseFloat(document.getElementById("t-clearing").value) || 0;
   if (!clientId || !clientById(clientId)) { alert("请先在「投资者」页添加投资者"); return; }
   if (!accountId || !accountById(accountId)) { alert(viewerRole === "client" ? "请先在「总览」的「我的股票户口」加一个户口（如 APEX / CGS）" : "这位投资者还没有股票户口 —— 请先到「投资者」页，在他那一行按「＋ 加户口」"); return; }
   if (!date || !ticker || !(qty > 0) || !(price > 0)) { alert("请填完整：日期、股票、股数、价格"); return; }
@@ -3512,11 +3537,14 @@ function addTransaction() {
   if (editingTxId) {
     const t = db.transactions.find(x => x.id === editingTxId);
     if (t) touched.push({ clientId: t.clientId, accountId: t.accountId, ticker: t.ticker });
-    if (t) Object.assign(t, { clientId, accountId, date, ticker, type, qty, price, brokerage, stamp, clearing });
+    if (t) {
+      if (isXferIn(t) !== xin) t.note = noteWithXferIn(t.note, xin);   // 转入 <-> 普通买入：只动记号，原本的备注留着
+      Object.assign(t, { clientId, accountId, date, ticker, type, qty, price, brokerage, stamp, clearing });
+    }
     cancelEditTx();
     document.getElementById("t-preview").textContent = "已保存修改 ✓";
   } else {
-    db.transactions.push({ id: uid(), clientId, accountId, date, ticker, type, qty, price, brokerage, stamp, clearing, createdAt: nowStamp() });
+    db.transactions.push({ id: uid(), clientId, accountId, date, ticker, type, qty, price, brokerage, stamp, clearing, createdAt: nowStamp(), ...(xin ? { note: XFER_IN_TAG } : {}) });
     ["t-ticker", "t-code", "t-qty", "t-price", "t-brokerage", "t-stamp", "t-clearing"].forEach(id => document.getElementById(id).value = "");
     document.getElementById("t-code").dataset.forTicker = "";
     document.getElementById("t-preview").textContent = "已添加 ✓";
@@ -3536,7 +3564,7 @@ function editTx(id) {
   fillAccountSelects(); // 投资者换了，户口清单要跟着换，才选得到这笔交易的户口
   document.getElementById("t-account").value = t.accountId || "";
   document.getElementById("t-date").value = t.date;
-  document.getElementById("t-type").value = t.type;
+  document.getElementById("t-type").value = isXferIn(t) ? "xferin" : t.type;
   document.getElementById("t-ticker").value = t.ticker;
   document.getElementById("t-code").value = db.symbols[t.ticker] ? db.symbols[t.ticker].replace(/\.KL$/, "") : "";
   document.getElementById("t-code").dataset.forTicker = t.ticker; // 代码属于这支股票
@@ -3545,6 +3573,7 @@ function editTx(id) {
   document.getElementById("t-brokerage").value = t.brokerage || 0;
   document.getElementById("t-stamp").value = t.stamp || 0;
   document.getElementById("t-clearing").value = t.clearing || 0;
+  feeLock();
   document.getElementById("t-form-title").textContent = `✏️ 修改交易：${t.date} ${t.ticker}`;
   document.getElementById("t-add-btn").textContent = "保存修改";
   document.getElementById("t-cancel-btn").style.display = "";
@@ -4867,17 +4896,19 @@ function delCashflow(id) {
 }
 function renderCashflow(pos, realizedByTx) {
   // 汇总（按上方 filter 范围）
-  let dep = 0, wd = 0, buyNet = 0, sellNet = 0, div = 0, realised = 0, mv = 0, mvKnown = true;
+  let dep = 0, wd = 0, buyNet = 0, sellNet = 0, div = 0, realised = 0, mv = 0, mvKnown = true, xin = 0;
   for (const cf of db.cashflows) if (matchFilter(cf.clientId, cf.accountId)) { if (cf.type === "deposit") dep += cf.amount; else wd += cf.amount; }
-  for (const t of db.transactions) if (matchFilter(t.clientId, t.accountId)) { const n = netAmount(t); if (t.type === "buy") buyNet += n; else if (!isTransfer(t)) sellNet += n; }
+  // V3-38：转入（别家券商 / IPO）不是从这个户口付钱 -> 不扣现金，另外算「转入股票的成本」
+  for (const t of db.transactions) if (matchFilter(t.clientId, t.accountId)) { const n = netAmount(t); if (isXferIn(t)) xin += n; else if (t.type === "buy") buyNet += n; else if (!isTransfer(t)) sellNet += n; }
   for (const dv of db.dividends) if (matchFilter(dv.clientId, dv.accountId)) div += dv.total;
   for (const p of Object.values(pos)) if (matchFilter(p.clientId, p.accountId)) { realised += p.realized; if (p.qty > 0) { const pr = db.prices[p.ticker]; if (pr) mv += pr.price * p.qty; else mvKnown = false; } }
   const cash = dep - wd - buyNet + sellNet + div;
   const equity = cash + mv;
   const netDep = dep - wd;
-  const trueP = equity - netDep;
+  const trueP = equity - (netDep + xin);   // 真正赚亏 = 户口总值 −（净入金 + 转入股票的成本）（V3-38）
   document.getElementById("cf-dep").textContent = fmt(dep);
   document.getElementById("cf-wd").textContent = fmt(wd);
+  document.getElementById("cf-xin").textContent = fmt(xin);
   setPnlCard("cf-realised", realised);
   document.getElementById("cf-div").textContent = fmt(div);
   document.getElementById("cf-cash").textContent = fmt(cash);
@@ -4903,6 +4934,7 @@ function renderCashflow(pos, realizedByTx) {
     const n = netAmount(t);
     if (t.type === "bonus") ev.push({ date: t.date, k: 1, label: `🎁 红股 ${t.ticker} +${t.qty.toLocaleString()} 股（不涉及现金）`, in: 0, out: 0 });
     else if (isTransfer(t)) ev.push({ date: t.date, k: 1, label: `🔁 ${t.ticker} ${t.qty.toLocaleString()} 股 ${xferText(t)}（不涉及现金）`, in: 0, out: 0 });
+    else if (isXferIn(t)) ev.push({ date: t.date, k: 1, label: `📥 转入 ${t.ticker} ${t.qty.toLocaleString()} 股（成本 ${CCY} ${fmtN(n)}，不涉及现金）`, in: 0, out: 0 });   // V3-38
     else if (t.type === "buy") ev.push({ date: t.date, k: 1, label: `买入 ${t.ticker} ${t.qty.toLocaleString()}`, in: 0, out: n });
     else { const r = realizedByTx[t.id]; ev.push({ date: t.date, k: 2, label: `卖出 ${t.ticker} ${t.qty.toLocaleString()}` + (r !== undefined ? `（已实现 ${pnlFmt(r)}）` : ""), in: n, out: 0 }); }
   }
@@ -5648,7 +5680,7 @@ function apexEval() {
     if (r.fix) {
       const base = apexBase(r.tran);
       const same = db.transactions.filter(x => String(x.note || "").startsWith(`APEX ${base}-`));
-      if (r.fix === "reverse" || S.revBases.has(base) || same.some(x => x.note !== `APEX ${r.tran}`)) {
+      if (r.fix === "reverse" || S.revBases.has(base) || same.some(x => noteKey(x.note) !== `APEX ${r.tran}`)) {
         r.state = "fix"; r.stamp = null; r.clearing = null;
         r.note = `APEX 更正 ${r.origDate} 的交易（${r.fix === "reverse" ? "冲销" : "重记"}，单号 ${r.tran}）：请对单据後手动改。`
           + (same.length ? `Ptracker 里要改的：${same.map(x => `${x.date} ${x.type === "buy" ? "买" : "卖"} ${x.ticker} ${x.qty.toLocaleString()} @ ${x.price}（${x.note}）`).join("；")}`
@@ -5663,7 +5695,7 @@ function apexEval() {
     const stamp = r2(r.type === "buy" ? r.net - gross - r.brokerage - r.clearing - r.sst : gross - r.net - r.brokerage - r.clearing - r.sst);
     r.feeOk = Math.abs(stamp - f.stamp) < 0.005 || Math.abs(stamp) < 0.005;   // 跟规则一样，或 0（结构性凭单免印花）
     r.stamp = Math.abs(stamp - f.stamp) < 0.005 ? f.stamp : Math.abs(stamp) < 0.005 ? 0 : stamp;
-    if (db.transactions.some(x => x.note === `APEX ${r.tran}`)) { r.state = "done"; continue; }
+    if (db.transactions.some(x => noteKey(x.note) === `APEX ${r.tran}`)) { r.state = "done"; continue; }   // 记号不算（V3-38）
     if (!r.ticker) { r.state = "needname"; continue; }
     const man = db.transactions.find(x => !usedManual.has(x.id) && x.accountId === r.acct.id && x.date === r.day && x.ticker === r.ticker
       && x.type === r.type && x.qty === r.qty && Math.abs(x.price - r.price) < 1e-9 && !String(x.note || "").startsWith("APEX "));
@@ -6407,7 +6439,7 @@ function shotTicker(r) {
   return shotAutoTicker(r);
 }
 const shotTx = r => ({ id: uid(), clientId: shotState.acct.clientId, accountId: shotState.acct.id, date: r.date, ticker: r.ticker, type: r.type,
-  qty: r.qty, price: r.price, brokerage: r.brokerage, stamp: r.stamp, clearing: r.clearing, createdAt: nowStamp(), note: shotNote(r) });
+  qty: r.qty, price: r.price, brokerage: r.brokerage, stamp: r.stamp, clearing: r.clearing, createdAt: nowStamp(), note: noteWithXferIn(shotNote(r), r.xfer) });
 // 卖出够不够：照日期 + 时间的先後，把 Ptracker 里这个户口这支股的交易（当天的排在截图前面）跟要导入的一起排
 function shotShortList(list) {
   const acct = shotState.acct, out = [], byTk = {};
@@ -6443,10 +6475,13 @@ function shotEval() {
     const f = calcFees(r.qty * r.price, acct);   // 只调用现有规则：佣金、印花、清算都照户口设定（截图的 Trans Fee 不准，不用）
     r.brokerage = f.brokerage; r.stamp = f.stamp; r.clearing = f.clearing;
     if (r.ipo) r.brokerage = r.stamp = r.clearing = 0;   // IPO 认购不收佣金、印花、清算（Dallen 以前手打 IPO 也是三项 0）
+    // V3-38：转入（别家券商转过来 / IPO）：买入表 Trans Fee 0 的预设转入（他可以切成普通买入）；IPO 一定是转入 -> 费用 0、不扣现金
+    r.xfer = r.type === "buy" && (r.ipo || (r.xferPick !== undefined ? r.xferPick : r.fee === 0));
+    if (r.xfer) r.brokerage = r.stamp = r.clearing = 0;
     if (!r.tk && !r.pending) { r.state = "needname"; continue; }
     if (r.tk) {
       const mine = db.transactions.filter(x => x.accountId === acct.id && x.date === r.date && x.ticker === r.tk && x.type === r.type);
-      if (mine.some(x => x.note === shotNote(r))) { r.state = "done"; continue; }
+      if (mine.some(x => noteKey(x.note) === noteKey(shotNote(r)))) { r.state = "done"; continue; }   // 转入记号不算（V3-38）
       // IPO 认购还没填价（图上没有价钱）：同户口、同一天、同股票、买、同股数的就算已经有了（不会再导入一次）
       const ipoNoPrice = r.ipo && !(r.price > 0);
       const same = mine.find(x => x.qty === r.qty && (ipoNoPrice || Math.abs(x.price - r.price) < 1e-9));
@@ -6504,6 +6539,9 @@ function shotRender() {
       const box = r.state === "ok" ? `<input type="checkbox" id="shx-${r.i}"${r.off ? "" : " checked"} onchange="shotCount()">` : "";
       const n = (v, d) => (v == null || isNaN(v) ? "-" : d ? Number(v).toFixed(d) : fmtN(v));
       const st = (r.state === "ok" && r.pending ? `<span class="gold">填好名字就可导入</span>` : SHOT_STATE_TEXT[r.state])
+        + (r.type === "buy" && !r.ipo && r.fee === 0 && !["bad", "done", "exists", "dup"].includes(r.state)
+          ? `<br><label style="cursor:pointer"><input type="checkbox"${r.xfer ? " checked" : ""} onchange="shotXfer(${r.i}, this.checked)"> 📥 转入（别家券商转过来：费用 0、不扣现金）</label>` : "")
+        + (r.ipo && r.state !== "bad" ? `<br><span class="hint">📥 IPO 算转入（客户自己银行付）</span>` : "")
         + (r.ipo && ["ipo", "ok", "short"].includes(r.state) ? `${r.state === "ipo" ? "" : `<br><span class="hint">IPO 认购：佣金、印花、清算 0</span>`}<br>IPO 价 <input type="text" inputmode="decimal" style="width:80px;min-width:0${r.ipoPrice > 0 ? "" : ";border:2px solid var(--red)"}" placeholder="例如 0.20" value="${r.ipoPrice || ""}" onchange="shotIpoPrice(${r.i}, this.value)">` : "")
         + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
         + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
@@ -6564,6 +6602,12 @@ function shotMapNew(ni, field, v) {
   const S = shotState, m = S.map[S.groups[ni]];
   if (!m || !m.isNew) return;
   m[field] = field === "code" ? String(v || "").trim().toUpperCase().replace(/\.KL$/, "") : String(v || "").trim().toUpperCase();
+  shotEval();
+}
+function shotXfer(i, on) {   // V3-38：这一行是不是转入（Trans Fee 0 的买入预设是）
+  const S = shotState, r = S && S.rows.find(x => x.i === i);
+  if (!r) return;
+  r.xferPick = !!on;
   shotEval();
 }
 function shotIpoPrice(i, v) {   // V3-35：Dallen 填的 IPO 价（> 0 才算填好）
