@@ -95,6 +95,18 @@
   }
   input.fee { border-color: #5a4a1a; min-width: 90px; }
   input:focus, select:focus { outline: none; border-color: var(--blue); }
+  /* 下拉栏打字筛选的清单（V3-40，程式在 SelPick）：z-index 要高过视窗 .ic-modal 的 1000 */
+  .ss-panel { position: fixed; z-index: 2000; background: var(--card); border: 1px solid var(--blue); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.55); display: flex; flex-direction: column; overflow: hidden; }
+  .ss-head { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 0 12px; font-weight: 600; }
+  .ss-panel.sheet .ss-head { display: flex; }
+  .ss-panel input { margin: 8px; font-size: 16px; min-width: 0; flex: none; }
+  .ss-cnt, .ss-none { padding: 2px 12px 6px; color: var(--muted); font-size: 12px; }
+  .ss-list { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; }
+  .ss-opt { padding: 8px 12px; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+  .ss-opt.on { background: var(--blue); color: #fff; }
+  .ss-opt mark { background: transparent; color: var(--gold); font-weight: 700; }
+  .ss-opt.on mark { color: #fff; text-decoration: underline; }
+  @media (pointer: coarse) { .ss-opt { padding: 12px 14px; font-size: 15px; line-height: 20px; } }
   button.action {
     background: var(--blue); color: #fff; border: none; padding: 9px 18px;
     border-radius: 6px; cursor: pointer; font-size: 14px;
@@ -6534,11 +6546,16 @@ async function shotCorpAsk() {
     for (const m of batch) corp[m] = Array.isArray(data[m]) && data[m].length ? { st: "ok", list: data[m] } : { st: "fail" };
   }));
   if (shotState !== S) return;   // 预览关掉了 / 导入了 / 换了另一批
-  // 他正在预览里打字、选股票 -> 等他离开那一格才重画，不然打到一半会不见
+  // 他正在预览里打字、选股票 -> 等他离开那一格 / 清单收起来才重画，不然打到一半会不见
+  const redraw = () => {
+    if (shotState !== S) return;
+    if (SelPick.openIn("#shot-body")) SelPick.whenClosed(redraw);   // V3-40：清单画在 #shot-body 外面，要另外问
+    else shotEval();
+  };
   const el = document.activeElement;
-  if (el && el.closest("#shot-body") && (el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type === "text")))
-    el.addEventListener("blur", () => setTimeout(() => { if (shotState === S) shotEval(); }), { once: true });
-  else shotEval();
+  if (el && el.closest("#shot-body") && ((el.tagName === "SELECT" && !SelPick.on) || (el.tagName === "INPUT" && el.type === "text")))
+    el.addEventListener("blur", () => setTimeout(redraw), { once: true });
+  else redraw();
 }
 function shotEval() {
   const S = shotState;
@@ -6958,6 +6975,153 @@ autoRefreshExDiv();
 autoRefreshEntitlements();
 // PWA：正式网址（https）才注册 service worker；network-first，不会出现旧版卡住
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- 全站下拉栏打字筛选（V3-40） ----------
+// 浏览器自带的下拉只会比每一项的「开头」，户口栏开头是 [户口号码] -> 打名字没反应。
+// 做法：原本的 <select> 留着，还是唯一的资料来源，只换掉弹出来的清单。选中 = 改 select.value + 送 input / change，跟人手选一样。
+// ⚠️ 会记错顾客的地方：清单开着时，背景同步会重画 select -> 选中一定要照 value 找，不准照第几行；没按 Enter、没点选，一律不改。
+// 事件挂在 document 上，动态画出来的 select（成交单 / 截图预览）自动有。
+const SelPick = (() => {
+  const touch = matchMedia("(pointer: coarse)").matches;   // 主要用手指点的；有触碰萤幕、但主要用滑鼠的电脑不算
+  const handheld = touch || /Android|iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // 最後那个是 iPad
+  // 手机、平板还没用真机试过 -> 先用回原本的清单，免得打不开、选不到东西。网址加 ?list=1 才开（记在这台手机），?list=0 关掉
+  const ask = new URLSearchParams(location.search).get("list");
+  if (ask === "1") localStorage.setItem("list-touch", "1"); else if (ask === "0") localStorage.removeItem("list-touch");
+  const on = !handheld || localStorage.getItem("list-touch") === "1";
+  const FEW = 6;   // 这么少就不用打字：手机不弹键盘
+  const norm = t => String(t).normalize("NFKC").toLowerCase();
+  const usable = s => !!s && !s.disabled && !s.multiple;
+  const selOf = e => (e.target instanceof Element ? e.target.closest("select") : null);
+  let cur = null, waiting = [];
+
+  function close(refocus) {
+    if (!cur) return;
+    const { sel, panel, watch } = cur;
+    watch.disconnect(); panel.remove(); cur = null;
+    if (refocus && !touch && sel.isConnected) sel.focus({ preventScroll: true });   // 手机不把焦点还给 select：iPhone 会弹出原本的清单
+    const cbs = waiting; waiting = [];
+    for (const f of cbs) setTimeout(f);   // 等选中的 change 先跑完
+  }
+  // 位置只看「看得到的范围」：手机键盘弹出来会变小
+  function place() {
+    const vv = window.visualViewport, W = vv ? vv.width : innerWidth, H = vv ? vv.height : innerHeight, x0 = vv ? vv.offsetLeft : 0, y0 = vv ? vv.offsetTop : 0;
+    const p = cur.panel.style;
+    if (cur.sheet) { p.left = x0 + 8 + "px"; p.width = W - 16 + "px"; p.top = y0 + 8 + "px"; p.maxHeight = H - 16 + "px"; return; }
+    const r = cur.sel.getBoundingClientRect(), w = Math.min(Math.max(r.width, cur.all.length > FEW ? 340 : 220), W - 16);
+    const below = y0 + H - r.bottom - 12, above = r.top - y0 - 12, down = below >= 260 || below >= above, h = Math.min(420, Math.max(180, down ? below : above));
+    p.width = w + "px"; p.left = Math.max(x0 + 8, Math.min(r.left, x0 + W - w - 8)) + "px"; p.maxHeight = h + "px";
+    if (down) { p.top = Math.max(y0 + 8, Math.min(r.bottom + 4, y0 + H - h - 8)) + "px"; p.bottom = "auto"; }
+    else { p.top = "auto"; p.bottom = Math.max(8, innerHeight - r.top + 4) + "px"; }
+  }
+  // 一行：符合的字标出来。全部用文字节点，不经过 innerHTML（名字里有 < & 也不怕）
+  function line(o, i, words) {
+    const el = document.createElement("div"), low = o.text.toLowerCase(), hit = [];
+    el.className = "ss-opt" + (i === cur.at ? " on" : ""); el.dataset.i = i; el.setAttribute("role", "option");
+    if (low.length === o.text.length) for (const w of words) for (let k = low.indexOf(w); k >= 0; k = low.indexOf(w, k + w.length)) hit.push([k, k + w.length]);
+    let at = 0;
+    for (const [a, b] of hit.sort((x, y) => x[0] - y[0])) {
+      if (b <= at) continue;
+      const m = document.createElement("mark"), from = Math.max(a, at);
+      el.append(o.text.slice(at, from)); m.textContent = o.text.slice(from, b); el.append(m); at = b;
+    }
+    el.append(o.text.slice(at) || (o.text ? "" : "\u00a0"));
+    return el;
+  }
+  function draw() {
+    const words = norm(cur.input.value).split(/\s+/).filter(Boolean);
+    let hits = cur.all.filter(o => words.every(w => o.n.includes(w)));
+    if (words.length) {   // 字的开头对上的排前面，其他照原本顺序
+      const res = words.map(w => new RegExp("(^|[^\\p{L}\\p{N}])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "u"));
+      const first = new Set(hits.filter(o => res.every(re => re.test(o.n))));
+      hits = [...first, ...hits.filter(o => !first.has(o))];
+    }
+    cur.hits = hits;
+    cur.at = words.length ? 0 : Math.max(0, hits.findIndex(o => o.value === cur.sel.value));
+    if (hits.length) cur.list.replaceChildren(...hits.map((o, i) => line(o, i, words)));
+    else { const n = document.createElement("div"); n.className = "ss-none"; n.textContent = "没有符合的"; cur.list.replaceChildren(n); }
+    cur.cnt.textContent = words.length ? `找到 ${hits.length} 个（全部 ${cur.all.length} 个）` : `共 ${cur.all.length} 个，打字就会筛选`;
+    show();
+  }
+  function show() { const x = cur.hits.length && cur.list.children[cur.at]; if (x) x.scrollIntoView({ block: "nearest" }); }
+  function move(d) {
+    if (!cur.hits.length) return;
+    cur.list.children[cur.at].classList.remove("on");
+    cur.at = Math.max(0, Math.min(cur.hits.length - 1, cur.at + d));
+    cur.list.children[cur.at].classList.add("on");
+    show();
+  }
+  function pick(i) {
+    const o = cur.hits[i], sel = cur.sel;
+    if (!o) return;
+    // 照 value 找；这一项已经不在（顾客被删）、或选的是同一项 -> 什么都不改
+    const change = sel.isConnected && !sel.disabled && sel.value !== o.value && [...sel.options].some(x => x.value === o.value && !x.disabled);
+    close(true);
+    if (!change) return;
+    sel.value = o.value;
+    sel.dispatchEvent(new Event("input", { bubbles: true }));
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function open(sel, first) {
+    if (cur && cur.sel === sel) { close(true); return; }
+    close();
+    const all = [...sel.options].filter(o => !o.disabled).map(o => { const text = o.textContent.trim(); return { value: o.value, text, n: norm(text) }; });
+    const panel = document.createElement("div"), sheet = touch && all.length > FEW;
+    panel.className = "ss-panel" + (sheet ? " sheet" : "");
+    panel.innerHTML = `<div class="ss-head"><span></span><button type="button" class="action small ghost">✕ 不改</button></div>`
+      + `<input type="text" placeholder="🔍 打字找（名字、号码、股票）" aria-label="打字筛选" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><div class="ss-cnt"></div><div class="ss-list" role="listbox"></div>`;
+    const lab = sel.closest(".field, .pf-pick"), head = lab && lab.querySelector("label");
+    panel.querySelector(".ss-head span").textContent = head ? head.textContent.trim() : "";
+    // 网页重画：那个 select 不见了就收起来（跟浏览器自带的一样）；还在就重新对位置
+    const watch = new MutationObserver(() => { if (cur) { if (cur.sel.isConnected) place(); else close(); } });
+    document.body.append(panel);
+    cur = { sel, panel, sheet, all, watch, hits: [], at: 0, input: panel.querySelector("input"), list: panel.querySelector(".ss-list"), cnt: panel.querySelector(".ss-cnt") };
+    cur.input.value = first || "";
+    place(); draw();
+    if (!touch || all.length > FEW) cur.input.focus({ preventScroll: true });
+    watch.observe(document.body, { childList: true, subtree: true });
+    cur.input.addEventListener("input", draw);
+    cur.input.addEventListener("keydown", e => {
+      if (e.isComposing || e.keyCode === 229) return;   // 中文输入法选字的 Enter 不算
+      const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
+      if (step) { e.preventDefault(); move(step); }
+      else if (e.key === "Enter") { e.preventDefault(); pick(cur.at); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (e.key === "Tab") close(true);   // 焦点先还给 select，Tab 就会跳到它的下一格
+    });
+    panel.addEventListener("mousedown", e => { if (e.target !== cur.input) e.preventDefault(); });   // 点清单、拉卷轴时，打字格不要失去焦点
+    panel.querySelector(".ss-head button").addEventListener("click", () => close(true));
+    cur.list.addEventListener("click", e => { const x = e.target.closest(".ss-opt"); if (x) pick(Number(x.dataset.i)); });
+  }
+
+  if (on) {
+    document.addEventListener("mousedown", e => {
+      const s = selOf(e);
+      if (cur && !cur.panel.contains(e.target) && s !== cur.sel) close();
+      if (usable(s) && e.button === 0) { e.preventDefault(); s.focus({ preventScroll: true }); open(s); }   // 挡掉就不会弹原本的清单
+    }, true);
+    document.addEventListener("keydown", e => {
+      const s = selOf(e);
+      if (!usable(s) || e.ctrlKey || e.metaKey || (e.altKey && e.key !== "ArrowDown")) return;
+      if (["ArrowDown", "ArrowUp", "Enter", " ", "F4"].includes(e.key)) { e.preventDefault(); open(s); }
+      else if (e.key.length === 1) { e.preventDefault(); open(s, e.key); }
+    }, true);
+    // 手指点：手指离开时才算（滑动不算）；挡掉之後浏览器就不会再送 mousedown / 弹原本的清单
+    let tap = null;
+    document.addEventListener("touchstart", e => { tap = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, s: selOf(e) } : null; }, { capture: true, passive: true });
+    document.addEventListener("touchmove", e => { if (tap && Math.hypot(e.touches[0].clientX - tap.x, e.touches[0].clientY - tap.y) > 10) tap = null; }, { capture: true, passive: true });
+    document.addEventListener("touchend", e => {
+      const t = tap; tap = null;
+      if (!t || (cur && cur.panel.contains(e.target))) return;
+      if (cur && t.s !== cur.sel) { e.preventDefault(); close(); if (usable(t.s)) open(t.s); return; }   // 点外面只是收起来，不会按到下面的按钮
+      if (usable(t.s)) { e.preventDefault(); open(t.s); }
+    }, { capture: true, passive: false });
+    const again = () => { if (cur) place(); };
+    addEventListener("resize", again);
+    document.addEventListener("scroll", e => { if (cur && !cur.panel.contains(e.target)) place(); }, true);
+    if (window.visualViewport) { visualViewport.addEventListener("resize", again); visualViewport.addEventListener("scroll", again); }
+  }
+  return { on, openIn: css => !!(cur && cur.sel.closest(css)), whenClosed: f => { waiting.push(f); }, get cur() { return cur; }, close };
+})();
 
 // ---------- 网站有新版本的提醒（V3-12）----------
 // 分页开着很久没重新整理，或浏览器 / 手机 app 视窗卡着旧的一份（11/10 原网址重新整理好几次还是旧版，
