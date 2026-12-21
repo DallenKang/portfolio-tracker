@@ -6472,7 +6472,87 @@ function shotShortList(list) {
   }
   return out;
 }
+// ---------- 价格 0 的行：红股 / 免费凭单自动填 0（V3-41） ----------
+// 券商截图的红股、免费凭单、IPO 都写价格 0，图上分不出 -> 去查除权记录：日期、股数都跟截图一模一样才自动填 0；对不上、查不到照旧请 Dallen 填（IPO 价永远他填）。
+// 查询只送母股的 4 位代号（公开资料），不送顾客资料。S.corp[母股代号] = { st: "loading" | "ok" | "fail", list }，同一批同一代号只查一次。
+const SHOT_CORP_MS = 10000;
+const shotCode4 = r => String(r.code || "").toUpperCase().replace(/\.KL$/, "");
+const shotMom = r => { const m = shotCode4(r).match(/^(\d{4})(W[A-Z])?$/); return m ? m[1] : ""; };   // 红股 = 4 位代号；凭单 = 母股 + W?；其他代号不自动填
+// 除权日之前，这个户口有几股母股：Ptracker 里的 + 这一批可以导入的（已导入过、已经有了、重叠的已经在 Ptracker 里或算过，不再加）
+function shotMomHeld(mom, exDate) {
+  const S = shotState, tks = new Set(Object.keys(db.symbols).filter(t => normalizeSymbol(String(db.symbols[t] || "")) === mom + ".KL"));
+  const rows = S.rows.filter(x => shotCode4(x) === mom);
+  for (const x of rows) if (x.tk) tks.add(x.tk);
+  let h = 0;
+  for (const t of db.transactions) if (t.accountId === S.acct.id && tks.has(t.ticker) && t.date < exDate) h += qtyDelta(t);
+  for (const x of rows) if (x.state === "ok" && x.date < exDate) h += x.type === "buy" ? x.qty : -x.qty;
+  return h;
+}
+// 这一行对得上哪一次除权（都对不上 = null）。股数的算法跟 backfillSplits 一样。
+// 不看 worker 给的凭单代号 / 到期没有：WA、WB 是照「第几次送」猜的，会猜错 -> 只用母股代号 + 股数对
+function shotCorpMatch(r) {
+  const S = shotState, mom = shotMom(r), c = mom && S.corp && S.corp[mom], isW = shotCode4(r) !== mom;
+  if (!c || c.st !== "ok") return null;
+  for (const s of c.list) {
+    if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s.exDate || "") || s.needCheck || !bonusLagOk(s.exDate, r.date)) continue;
+    if (isW ? !(s.isWarrant && s.perShare > 0) : !(s.autoApply && !s.isWarrant && s.factor > 1)) continue;   // 供股、并股、分不清的都不自动填
+    // 同一次除权只对一行：这批别的行、或 Ptracker 里已经有截图导入的那一笔 -> 不再填第二次
+    if (S.rows.some(x => x !== r && x.free && x.state === "ok" && shotCode4(x) === shotCode4(r) && bonusLagOk(s.exDate, x.date))) continue;
+    if (r.tk && brokerBonus(S.acct.clientId, S.acct.id, r.tk, s.exDate)) continue;
+    const held = shotMomHeld(mom, s.exDate);
+    if (!(held > 0)) continue;
+    const want = isW ? Math.floor(held * s.perShare) : bonusExtra(held, s.factor);
+    if (want !== r.qty) continue;
+    const gain = isW ? s.perShare : s.factor - 1, p = String(s.ratio || "").split(":").map(Number), unit = isW ? "张凭单" : "股";
+    const per = p.length === 2 && p[1] > 0 && Math.abs(p[0] / p[1] - gain) < 1e-6 ? `每 ${p[1].toLocaleString()} 股送 ${p[0].toLocaleString()} ${unit}` : `每股送 ${Number(gain.toFixed(4))} ${unit}`;
+    return `🎁 系统查到：${s.exDate} 除权，${per}，${held.toLocaleString()} 股应得 ${want.toLocaleString()} ${isW ? "张" : "股"}，跟截图一样 → 已填 0`;
+  }
+  return null;
+}
+// 填一行（照日期先後，早的先填：早的红股会让後面那次的持股变多）；没有可以填的回 false
+function shotAutoFree() {
+  const S = shotState;
+  for (const r of S.rows.filter(x => x.state === "ipo" && !x.touched).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+    const why = shotCorpMatch(r);
+    if (why) { r.ipoPrice = 0; r.autoFree = why; return true; }
+  }
+  return false;
+}
+// 还没查过的才查；不等它（预览先画出来，其他行照样可以导入）
+async function shotCorpAsk() {
+  const S = shotState, corp = S.corp = S.corp || {};
+  const need = [...new Set(S.rows.filter(r => r.state === "ipo" && !r.touched).map(shotMom).filter(m => m && !corp[m]))];
+  if (!need.length) return;
+  for (const m of need) corp[m] = { st: "loading" };
+  await Promise.all(Array.from({ length: Math.ceil(need.length / 10) }, (_, i) => need.slice(i * 10, i * 10 + 10)).map(async batch => {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), SHOT_CORP_MS);
+    let data = {};
+    try {
+      const res = await fetch(apiUrl("/api/corpactions?codes=" + encodeURIComponent(batch.join(","))), { signal: ctl.signal });
+      if (res.ok) data = (await res.json()).data || {};
+    } catch (e) { /* 查不到就请他填 */ } finally { clearTimeout(timer); }
+    for (const m of batch) corp[m] = Array.isArray(data[m]) && data[m].length ? { st: "ok", list: data[m] } : { st: "fail" };
+  }));
+  if (shotState !== S) return;   // 预览关掉了 / 导入了 / 换了另一批
+  // 他正在预览里打字、选股票 -> 等他离开那一格才重画，不然打到一半会不见
+  const el = document.activeElement;
+  if (el && el.closest("#shot-body") && (el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type === "text")))
+    el.addEventListener("blur", () => setTimeout(() => { if (shotState === S) shotEval(); }), { once: true });
+  else shotEval();
+}
 function shotEval() {
+  const S = shotState;
+  for (const r of S.rows) if (r.autoFree) { r.autoFree = null; r.ipoPrice = null; }   // 系统填的每次重新对一次（多贴一张、改了股票，持股会变）；他自己填的不动
+  shotEvalOnce();
+  while (shotAutoFree()) shotEvalOnce();
+  shotCorpAsk();
+  for (const r of S.rows) if (r.state === "ipo" && !r.touched) {
+    const c = S.corp[shotMom(r)];
+    if (c) r.note = c.st === "loading" ? "查除权记录中…" : c.st === "fail" ? "查不到除权记录，请自己填" : "查过除权记录，没有对得上的，请自己填";
+  }
+  shotRender();
+}
+function shotEvalOnce() {
   const S = shotState, acct = S.acct, seen = new Set();
   S.dup = 0;
   for (const r of S.rows) {
@@ -6521,7 +6601,6 @@ function shotEval() {
     x.r.state = "short";
     x.r.note = `当时只有 ${x.have.toLocaleString()} 股 —— 多半是少截了一张买入，或者漏了第 2 页`;
   }
-  shotRender();
 }
 const SHOT_STATE_TEXT = {
   ok: `<span class="pos">✓ 可导入</span>`,
@@ -6568,6 +6647,7 @@ function shotRender() {
       const st = (r.state === "ok" && r.pending ? `<span class="gold">填好名字就可导入</span>` : SHOT_STATE_TEXT[r.state])
         + (r.type === "buy" && !r.ipo && r.fee === 0 && !["bad", "done", "exists", "dup"].includes(r.state)
           ? `<br><label style="cursor:pointer"><input type="checkbox"${r.xfer ? " checked" : ""} onchange="shotXfer(${r.i}, this.checked)"> 📥 转入（别家券商转过来：费用 0、不扣现金）</label>` : "")
+        + (r.autoFree && r.free ? `<br><span class="gold">${esc(r.autoFree)}</span>` : "")
         + (r.free ? `<br><span class="hint">🎁 免费凭单／红股：成本 0、不扣现金</span>` : r.ipoPrice > 0 ? `<br><span class="hint">📥 IPO 算转入（客户自己银行付）</span>` : "")
         + (r.ipo && ["ipo", "ok", "short"].includes(r.state) ? `${r.ipoPrice > 0 ? `<br><span class="hint">IPO 认购：佣金、印花、清算 0</span>` : ""}<br>IPO 价 <input type="text" inputmode="decimal" style="width:80px;min-width:0${r.ipoPrice != null ? "" : ";border:2px solid var(--red)"}" placeholder="例如 0.20" value="${r.ipoPrice != null ? r.ipoPrice : ""}" onchange="shotIpoPrice(${r.i}, this.value)">` : "")
         + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
@@ -6642,6 +6722,7 @@ function shotIpoPrice(i, v) {   // V3-35：Dallen 填的 IPO 价；V3-39：明�
   if (!r || !r.ipo) return;
   const s = String(v == null ? "" : v).replace(/,/g, "").trim(), p = parseFloat(s);
   r.ipoPrice = p > 0 ? p : /^(0+\.?0*|\.0+)$/.test(s) ? 0 : null;
+  r.touched = true; r.autoFree = null;   // V3-41：他动过这一行 -> 之後都听他的，不再自动填
   shotEval();
 }
 function shotAcctOk(i, on) { const S = shotState, sh = S && S.shots[i]; if (!sh || !sh.acctAsk) return; sh.acctOk = !!on; shotEval(); }
