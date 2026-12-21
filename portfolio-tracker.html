@@ -4263,6 +4263,17 @@ function applyDivReview() {
   document.getElementById("x-status").textContent = `✓ 记了 ${n} 笔漏记的股息` + (skipped ? `（${skipped} 笔已经有了，没再记）` : "") + (drop ? "，没打勾的以後不再问" : rest.length ? `，还有 ${rest.length} 笔下次再问` : "");
 }
 
+// V3-39：同一批红股 / 免费凭单，系统自动记的（id wrt / spl）写除权日，券商截图（note「券商 …」）写股份到户口那天，晚几天到几个星期。
+// 60 天内当成同一批，不然会记两次：截图那边看 shotEval，自动检查这边看 brokerBonus。
+const BONUS_LAG_DAYS = 60;
+function bonusLagOk(exDate, inDate) { const d = Math.round((Date.parse(inDate) - Date.parse(exDate)) / 864e5); return d >= 0 && d <= BONUS_LAG_DAYS; }
+// 这个户口这支股，这次除权的红股 / 凭单是不是已经从券商截图导入了
+function brokerBonus(cid, acctId, tk, exDate) {
+  const same = t => t === tk || (!!db.symbols[tk] && db.symbols[t] === db.symbols[tk]);   // 股票靠代号认：截图导入时取的名字可能不一样
+  return db.transactions.some(x => x.type === "bonus" && x.qty > 0 && x.clientId === cid && (x.accountId || "") === acctId && same(x.ticker)
+    && /^券商 /.test(String(x.note || "")) && bonusLagOk(exDate, x.date));
+}
+
 // 红股/拆股自动调整：抓每只股近5年的红股/拆股，按「投资者在 ex-date 当天的持股」补记增加的股数
 // 记成一笔 type="bonus" 的交易（价格0、没费用）-> 持仓股数增加、总成本不变、每股成本自动摊薄
 async function backfillSplits(silent) {
@@ -4334,6 +4345,7 @@ async function backfillSplits(silent) {
             if (db.settings[oldKey] || db.settings[key]) continue;
             const qty = Math.floor(held[hk] * s.perShare); // 不足一张的零头不发
             if (qty <= 0) continue;
+            if (brokerBonus(cid, acctId, s.warrantSymbol, s.exDate)) continue;   // V3-39：截图已经导入这一批 -> 不再加（不写键：以後删了截图那笔，还会补回来）
             db.settings[key] = 1;
             db.transactions.push({ id: "wrt" + uid(), clientId: cid, accountId: acctId, date: s.exDate, ticker: s.warrantSymbol,
               type: "bonus", qty, price: 0, brokerage: 0, stamp: 0, clearing: 0, createdAt: nowStamp(),
@@ -4363,6 +4375,7 @@ async function backfillSplits(silent) {
           if (db.settings[oldKey] || db.settings[key]) continue;
           const extra = bonusExtra(held[hk2], s.factor); // 送股为正；并股为负（股数减少）；零头不计
           if (extra === 0 || held[hk2] + extra <= 0) continue;
+          if (extra > 0 && brokerBonus(cid, acctId, tk, s.exDate)) continue;   // V3-39：同上；并股（股数减少）照旧
           db.settings[key] = 1;
           db.transactions.push({ id: "spl" + uid(), clientId: cid, accountId: acctId, date: s.exDate, ticker: tk,
             type: "bonus", qty: extra, price: 0, brokerage: 0, stamp: 0, clearing: 0, createdAt: nowStamp(), note: `${s.type} ${s.ratio}` });
@@ -6313,9 +6326,11 @@ async function shotRead(worker, R, file, acct, progress) {
           tried.push(cells.join(" "));
           if (!cells.every(x => SHOT_NUM.test(x))) continue;
           const [pr, qt, fe, to] = cells.map(x => Number(x.replace(/,/g, "")));
-          const calc = table === "buy" ? pr * qt + fe : pr * qt - fe, f = 10 ** (cells[3].split(".")[1] || "").length;
+          const net = table === "buy" ? pr * qt + fe : pr * qt - fe, f = 10 ** (cells[3].split(".")[1] || "").length;
+          // V3-39：卖出的手续费大过卖出金额（股数很少），应该是负数，可是券商的 Total Value 不显示负号 -> 用绝对值去对；小数位数照样要完全一样
+          const calc = table === "sell" && net < 0 ? -net : net;
           if (pr > 0 && fe >= 0 && qt > 0 && Number.isInteger(qt) && Math.abs(calc - to) < 0.005 && Math.abs(calc * f - Math.round(to * f)) <= 0.5 + 1e-6) { nums = { price: pr, qty: qt, fee: fe, total: to }; break; }
-          // V3-35：IPO 认购进来的股份，券商在买入表写 Price 0、Trans Fee 0、Total 0（没有价钱）-> 不当读不准，请 Dallen 填 IPO 价。
+          // V3-35：IPO 认购（V3-39：还有免费凭单 / 红股）进来的股份，券商在买入表写 Price 0、Trans Fee 0、Total 0（没有价钱）-> 不当读不准，请 Dallen 填价。
           // 只认这个样子（买入表、三个都是 0、股数 > 0 的整数）；别的价格 0 照旧读不准。
           // 三个 0 没办法核对股数（0 × 股数 = 0 永远对得上）-> 股数要换读法再读、两次一样才收
           if (table === "buy" && pr === 0 && fe === 0 && to === 0 && qt > 0 && Number.isInteger(qt)) {
@@ -6339,7 +6354,7 @@ async function shotRead(worker, R, file, acct, progress) {
         const tm = tv.v.match(/^(\d{1,2}):(\d{2}):(\d{2})([AP])M$/);
         if (!tm || Number(tm[1]) < 1 || Number(tm[1]) > 12 || Number(tm[2]) > 59 || Number(tm[3]) > 59) { bad.push("时间读不准"); row.time = ""; }
         else row.time = `${String(Number(tm[1]) % 12 + (tm[4] === "P" ? 12 : 0)).padStart(2, "0")}:${tm[2]}:${tm[3]}`;
-        if (ipoBad) bad.push("像是 IPO 认购（价格、Trans Fee、Total Value 都是 0），可是股数两次读到的不一样");
+        if (ipoBad) bad.push("像是 IPO 认购 / 免费凭单（价格、Trans Fee、Total Value 都是 0），可是股数两次读到的不一样");
         else if (!nums) bad.push("价格 / 股数 / Trans Fee / Total Value 读不准（价格 × 股数 ± Trans Fee 跟 Total Value 对不上）");
         else Object.assign(row, nums);
         row.bad = bad.join("；");
@@ -6424,7 +6439,8 @@ document.addEventListener("paste", e => {
   const files = imgs.map(f => new File([f], `贴上的第 ${++n} 张`, { type: f.type }));
   shotPicked(files, !!S).then(() => { if (shotState && (!S || shotState === S)) shotState.pasted = Math.max(shotState.pasted || 0, n); });
 });
-const shotNote = r => `券商 ${r.date} ${r.time}${r.ipo ? " IPO" : ""}`;
+// V3-39：价格 0 的买入（r.ipo）：填大过 0 = IPO；明确填 0 = 免费凭单 / 红股（r.free，存成 type "bonus"、成本 0）；没填 = ipoPrice 是 null / undefined
+const shotNote = r => `券商 ${r.date} ${r.time}${r.ipo && !r.free ? " IPO" : ""}`;
 const shotCodeMatches = r => { const code = normalizeSymbol(r.code || ""); return code ? Object.keys(db.symbols).filter(t => normalizeSymbol(String(db.symbols[t] || "")) === code) : []; };
 // 股票靠代号认（V3-22）：Ptracker 里代号一样的只有一支 -> 就是它；Ptracker 的旧股票没存代号的，才用读得清楚的股名（两次以上一样）
 function shotAutoTicker(r) {
@@ -6438,7 +6454,7 @@ function shotTicker(r) {
   if (m) return m.isNew ? (SHOT_NEWNAME.test(m.ticker || "") && SHOT_CODE.test(m.code || "") ? m.ticker : null) : (m.ticker || null);
   return shotAutoTicker(r);
 }
-const shotTx = r => ({ id: uid(), clientId: shotState.acct.clientId, accountId: shotState.acct.id, date: r.date, ticker: r.ticker, type: r.type,
+const shotTx = r => ({ id: uid(), clientId: shotState.acct.clientId, accountId: shotState.acct.id, date: r.date, ticker: r.ticker, type: r.free ? "bonus" : r.type,
   qty: r.qty, price: r.price, brokerage: r.brokerage, stamp: r.stamp, clearing: r.clearing, createdAt: nowStamp(), note: noteWithXferIn(shotNote(r), r.xfer) });
 // 卖出够不够：照日期 + 时间的先後，把 Ptracker 里这个户口这支股的交易（当天的排在截图前面）跟要导入的一起排
 function shotShortList(list) {
@@ -6464,30 +6480,41 @@ function shotEval() {
     if (r.bad) { r.state = "bad"; continue; }
     if (r.shot.acctAsk && !r.shot.acctOk) { r.state = "acct"; continue; }   // V3-32：户口号码要 Dallen 先对过（上面黄字的勾）
     if (r.ipo) r.price = r.ipoPrice || 0;   // V3-35：IPO 认购：价格 = Dallen 填的 IPO 价（没填 = 0，下面会挡）
+    r.free = !!r.ipo && r.ipoPrice === 0;   // V3-39：填了 0 = 免费凭单 / 红股（没填不算）
     r.tk = shotTicker(r);
     const m = S.map[r.gk];
     r.pending = !r.tk && !!(m && m.isNew);   // 新股票还没填好名字：照样打勾，但不能按导入
     r.ticker = r.tk || r.gk;                 // 还没名字的先用「#代号」当暂时的名字（只拿来算持仓、盈亏预览）
     // 截图重叠（V3-22 改在配好股票之後）：同股票、日期、时间、买卖、价格、股数都一样 -> 只算一笔
-    const key = [r.ticker, r.date, r.time, r.type, r.price, r.qty].join("|");
+    const key = [r.ticker, r.date, r.time, r.type, r.ipo ? "ipo" : r.price, r.qty].join("|");   // 价格 0 的行不比填的价（V3-39：两张重叠的图填不一样的价，会变两笔）
     if (seen.has(key)) { r.state = "dup"; S.dup++; continue; }
     seen.add(key);
     const f = calcFees(r.qty * r.price, acct);   // 只调用现有规则：佣金、印花、清算都照户口设定（截图的 Trans Fee 不准，不用）
     r.brokerage = f.brokerage; r.stamp = f.stamp; r.clearing = f.clearing;
     if (r.ipo) r.brokerage = r.stamp = r.clearing = 0;   // IPO 认购不收佣金、印花、清算（Dallen 以前手打 IPO 也是三项 0）
     // V3-38：转入（别家券商转过来 / IPO）：买入表 Trans Fee 0 的预设转入（他可以切成普通买入）；IPO 一定是转入 -> 费用 0、不扣现金
-    r.xfer = r.type === "buy" && (r.ipo || (r.xferPick !== undefined ? r.xferPick : r.fee === 0));
+    r.xfer = r.type === "buy" && !r.free && (r.ipo || (r.xferPick !== undefined ? r.xferPick : r.fee === 0));   // 免费凭单 / 红股没有成本，不算转入
     if (r.xfer) r.brokerage = r.stamp = r.clearing = 0;
     if (!r.tk && !r.pending) { r.state = "needname"; continue; }
     if (r.tk) {
-      const mine = db.transactions.filter(x => x.accountId === acct.id && x.date === r.date && x.ticker === r.tk && x.type === r.type);
+      // V3-39：价格 0 的行，Ptracker 里可能是买入（IPO）或红股 -> 两种都找，不然再贴同一张会记两次
+      const mine = db.transactions.filter(x => x.accountId === acct.id && x.date === r.date && x.ticker === r.tk && (x.type === r.type || (r.ipo && x.type === "bonus")));
       if (mine.some(x => noteKey(x.note) === noteKey(shotNote(r)))) { r.state = "done"; continue; }   // 转入记号不算（V3-38）
       // IPO 认购还没填价（图上没有价钱）：同户口、同一天、同股票、买、同股数的就算已经有了（不会再导入一次）
       const ipoNoPrice = r.ipo && !(r.price > 0);
-      const same = mine.find(x => x.qty === r.qty && (ipoNoPrice || Math.abs(x.price - r.price) < 1e-9));
-      if (same) { r.state = "exists"; r.note = `Ptracker 已经有：${same.date} ${same.type === "buy" ? "买" : "卖"} ${same.ticker} ${same.qty.toLocaleString()} @ ${same.price}（${same.note || "手打的"}）`; continue; }
+      const same = mine.find(x => x.qty === r.qty && (ipoNoPrice || x.type === "bonus" || Math.abs(x.price - r.price) < 1e-9));
+      if (same) { r.state = "exists"; r.note = `Ptracker 已经有：${same.date} ${same.type === "bonus" ? "🎁 红股" : same.type === "buy" ? "买" : "卖"} ${same.ticker} ${same.qty.toLocaleString()} @ ${same.price}（${same.note || "手打的"}）`; continue; }
+      // V3-39：系统已经自动记了这一批（除权日，比截图早）-> 不再导入；股数不一样请他改那一笔，不要多记一笔
+      const auto = r.ipo && db.transactions.filter(x => x.accountId === acct.id && x.ticker === r.tk && x.type === "bonus" && x.qty > 0 && /^(wrt|spl)/.test(x.id) && bonusLagOk(x.date, r.date))
+        .sort((a, b) => (b.qty === r.qty) - (a.qty === r.qty) || b.date.localeCompare(a.date))[0];
+      if (auto) {
+        r.state = "exists";
+        r.note = `系统已经自动记了：${auto.date}（除权日）🎁 ${auto.ticker} ${auto.qty.toLocaleString()} 股`
+          + (auto.qty === r.qty ? "" : ` —— 股数不一样：系统记 ${auto.qty.toLocaleString()}、截图 ${r.qty.toLocaleString()}，请到交易页按那笔的「改股数」，不要再导入一次`);
+        continue;
+      }
     }
-    if (r.ipo && !(r.price > 0)) { r.state = "ipo"; continue; }   // 没填 IPO 价：不能导入、也不算进持仓
+    if (r.ipo && !r.free && !(r.price > 0)) { r.state = "ipo"; continue; }   // 没填价：不能导入、也不算进持仓（填 0 = 免费凭单 / 红股，可以）
     r.state = "ok";
   }
   for (const x of shotShortList(S.rows.filter(r => r.state === "ok"))) {
@@ -6504,7 +6531,7 @@ const SHOT_STATE_TEXT = {
   short: `<span class="neg">持仓不够</span>`,
   bad: `<span class="neg">读不准，请对截图</span>`,
   dup: `<span class="hint">截图重叠，只算一次</span>`,
-  ipo: `<span class="gold">IPO 认购：请填 IPO 价</span>`,
+  ipo: `<span class="gold">价格 0：请填 IPO 价（免费凭单／红股填 0）</span>`,
   acct: `<span class="gold">先对一下户口号码（上面黄字打勾）</span>`,
 };
 function shotRender() {
@@ -6541,8 +6568,8 @@ function shotRender() {
       const st = (r.state === "ok" && r.pending ? `<span class="gold">填好名字就可导入</span>` : SHOT_STATE_TEXT[r.state])
         + (r.type === "buy" && !r.ipo && r.fee === 0 && !["bad", "done", "exists", "dup"].includes(r.state)
           ? `<br><label style="cursor:pointer"><input type="checkbox"${r.xfer ? " checked" : ""} onchange="shotXfer(${r.i}, this.checked)"> 📥 转入（别家券商转过来：费用 0、不扣现金）</label>` : "")
-        + (r.ipo && r.state !== "bad" ? `<br><span class="hint">📥 IPO 算转入（客户自己银行付）</span>` : "")
-        + (r.ipo && ["ipo", "ok", "short"].includes(r.state) ? `${r.state === "ipo" ? "" : `<br><span class="hint">IPO 认购：佣金、印花、清算 0</span>`}<br>IPO 价 <input type="text" inputmode="decimal" style="width:80px;min-width:0${r.ipoPrice > 0 ? "" : ";border:2px solid var(--red)"}" placeholder="例如 0.20" value="${r.ipoPrice || ""}" onchange="shotIpoPrice(${r.i}, this.value)">` : "")
+        + (r.free ? `<br><span class="hint">🎁 免费凭单／红股：成本 0、不扣现金</span>` : r.ipoPrice > 0 ? `<br><span class="hint">📥 IPO 算转入（客户自己银行付）</span>` : "")
+        + (r.ipo && ["ipo", "ok", "short"].includes(r.state) ? `${r.ipoPrice > 0 ? `<br><span class="hint">IPO 认购：佣金、印花、清算 0</span>` : ""}<br>IPO 价 <input type="text" inputmode="decimal" style="width:80px;min-width:0${r.ipoPrice != null ? "" : ";border:2px solid var(--red)"}" placeholder="例如 0.20" value="${r.ipoPrice != null ? r.ipoPrice : ""}" onchange="shotIpoPrice(${r.i}, this.value)">` : "")
         + (r.bad ? `<br><span class="hint">${esc(r.bad)}</span><br><span class="hint">读到：${esc(r.raw)}</span>` : "")
         + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
       html += `<tr><td>${box}</td><td class="st-cell">${st}</td><td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td>
@@ -6559,7 +6586,7 @@ function shotRender() {
   const rej = S.shots.filter(x => x.reject);
   document.getElementById("shot-summary").innerHTML = `读了 ${S.shots.length} 张截图${rej.length ? `（<b>${rej.length} 张整张不导入</b>，原因在下面）` : ""}，共 <b>${S.rows.length - S.dup} 笔交易</b>`
     + (S.dup ? `（另有 ${S.dup} 笔是截图重叠，只算一次）` : "")
-    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}${c("acct") ? `、要先对户口号码 ${c("acct")}` : ""}${c("ipo") ? `、IPO 要填价 ${c("ipo")}` : ""}。`
+    + `：可导入 ${c("ok")}、已导入过 ${c("done")}、已经有了 ${c("exists")}、持仓不够 ${c("short")}、读不准 ${c("bad")}、要选股票 ${c("needname")}${c("acct") ? `、要先对户口号码 ${c("acct")}` : ""}${c("ipo") ? `、价格 0 要填价 ${c("ipo")}` : ""}。`
     + `<br>佣金、印花、清算照这个户口在 Ptracker 的设定算（跟手打一样）；截图的 Trans Fee、Total Value 只拿来核对价格、股数读得准不准，不会记进去。`
     + `<br><b>⚠️ 请跟券商画面的 TotalQtySold 对一下；有第 2 页（Page No）的要一起截。</b>`;
   document.getElementById("shot-rejected").innerHTML = rej.map(x => `❌ ${esc(x.file)}：${esc(x.reject)}`)
@@ -6610,11 +6637,11 @@ function shotXfer(i, on) {   // V3-38：这一行是不是转入（Trans Fee 0 �
   r.xferPick = !!on;
   shotEval();
 }
-function shotIpoPrice(i, v) {   // V3-35：Dallen 填的 IPO 价（> 0 才算填好）
+function shotIpoPrice(i, v) {   // V3-35：Dallen 填的 IPO 价；V3-39：明确填 0（0、0.00）= 免费凭单 / 红股；空白、乱打、负数 = 没填（null）
   const S = shotState, r = S && S.rows.find(x => x.i === i);
   if (!r || !r.ipo) return;
-  const p = parseFloat(String(v || "").replace(/,/g, ""));
-  r.ipoPrice = p > 0 ? p : null;
+  const s = String(v == null ? "" : v).replace(/,/g, "").trim(), p = parseFloat(s);
+  r.ipoPrice = p > 0 ? p : /^(0+\.?0*|\.0+)$/.test(s) ? 0 : null;
   shotEval();
 }
 function shotAcctOk(i, on) { const S = shotState, sh = S && S.shots[i]; if (!sh || !sh.acctAsk) return; sh.acctOk = !!on; shotEval(); }
