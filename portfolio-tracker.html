@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Inner Circle Ptracker 投资组合追踪</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f1419">
@@ -342,10 +342,156 @@
   .tgt-link { color: var(--green); text-decoration: none; border-bottom: 1px dotted var(--green); }
   .tgt-src { font-weight: 400; color: var(--muted); font-size: 11px; }
   .tgt-none { font-weight: 400; color: var(--muted); }
+  /* ============ 手机 + 电脑版面（V3-42） ============
+     同一个网站：电脑（>1080）菜单一行、固定在上面；窄一点（≤1080）菜单收进 ☰；手机（≤760）叠成一栏、表格一行一张卡。
+     只改排法：不改表格每一格的内容、不改栏位顺序（通用排序靠栏位位置）。卡片的栏名、展开、排序下拉在程式的「手机版面」那段。 */
+  body { --px: max(20px, env(safe-area-inset-left), env(safe-area-inset-right)); padding: 20px var(--px) calc(20px + env(safe-area-inset-bottom)); }
+  body.signed-out { padding-top: calc(20px + env(safe-area-inset-top)); }
+  html { scroll-padding-top: calc(76px + env(safe-area-inset-top)); }   /* 滑到某一格时，不要停在顶栏下面 */
+  .topbar { position: sticky; top: 0; z-index: 900; display: flex; align-items: center; gap: 10px; margin: -20px calc(-1 * var(--px)) 18px; padding: calc(8px + env(safe-area-inset-top)) var(--px) 8px;
+    background: rgba(15, 20, 25, .94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
+  .tb-menu, .tb-now, .card-sort { display: none; }
+  .topbar .tabs { flex: 1; margin: 0; gap: 2px; flex-wrap: nowrap; justify-content: space-between; }
+  .topbar .tab-btn { background: transparent; border-color: transparent; color: var(--text); padding: 6px clamp(4px, .6vw, 10px); line-height: 1.25; text-align: center; white-space: nowrap; font-family: inherit; }
+  .topbar .tab-btn small { display: block; font-size: 11px; color: var(--muted); }
+  .topbar .tab-btn.active { background: var(--blue); color: #fff; }
+  .topbar .tab-btn.active small { color: #fff; }
+  #main-filter label { white-space: nowrap; }
+  /* 筛选栏：户口那格要放得下「APEX Securities · Retailer Account · 号码」整个名字，券商、股票固定宽，剩下的给投资者。
+     一行放不下（小过 1340）-> 两行：投资者 + 券商、户口 + 股票 */
+  #main-filter select { min-width: 0; }
+  #main-filter #clientFilter { flex: 1 1 0; }
+  #main-filter #accountFilter { flex: 0 0 332px; }
+  #main-filter #brokerFilter { flex: 0 0 170px; }
+  #main-filter #stockFilter { flex: 0 0 122px; }
+  @media (max-width: 1339px) {
+    #main-filter { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 167px; gap: 8px; }
+    #main-filter select { padding-left: 8px; padding-right: 8px; }
+  }
+  .field, .field > select, .field > input { max-width: 100%; }
+
+  @media (max-width: 1080px) {
+    .tb-menu, .tb-now { display: block; }
+    .tb-menu { width: 44px; height: 44px; margin-left: -10px; background: transparent; border: 0; color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
+    .tb-now { font-size: 17px; font-weight: 600; }
+    .topbar { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; }
+    .topbar .tabs { display: none; position: absolute; left: 0; right: 0; top: 100%; padding: 8px var(--px) 14px; background: var(--card); border-bottom: 1px solid var(--border); box-shadow: 0 18px 30px rgba(0, 0, 0, .5);
+      max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; }
+    .topbar.open .tabs { display: block; }
+    .topbar .tab-btn { display: block; width: 100%; min-height: 48px; padding: 12px 10px; text-align: left; font-size: 17px; border-bottom: 1px solid var(--border); }
+    .topbar .tab-btn small { display: inline; margin-left: 8px; font-size: 13px; }
+  }
+
+  @media (max-width: 760px) {
+    body { --px: max(14px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+    .topbar { margin-bottom: 14px; }
+    h1, .subtitle { display: none; }
+    /* 手指按得到（44 高）；字 16：iPhone 点进小过 16 的格子会自己放大画面 */
+    input, select, button.action, .pf-seg button { min-height: 44px; }
+    input, select, #apex-body select, #apex-body input[type=text] { font-size: 16px; min-width: 0; }
+    .acct-row input, .acct-row select { height: auto; }
+    input[type=checkbox], #apex-body input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
+    .pf-seg button { min-width: 44px; padding: 4px 14px; font-size: 14px; }
+    /* 投资者、户口各一整行；券商 + 股票同一行（3:2）。再窄就四格各一行，字才不会被切 */
+    #main-filter { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); padding: 6px; }
+    #main-filter label { display: none; }
+    #main-filter select { width: 100%; padding-left: 6px; padding-right: 6px; }
+    #main-filter #accountFilter { letter-spacing: -.5px; }   /* 名字最长的一格，字距收紧一点，户口号码的尾巴才不会被切 */
+    #main-filter #clientFilter, #main-filter #accountFilter { grid-column: 1 / -1; }
+    #main-filter #brokerFilter, #main-filter #stockFilter { order: 1; }
+    .filter-bar { flex-wrap: wrap; }
+    .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .card { padding: 12px; }
+    .card .value { font-size: clamp(15px, 4.4vw, 19px); overflow-wrap: anywhere; }
+    .tacct-grid { grid-template-columns: minmax(0, 1fr); }
+    .ic-modal { padding: calc(20px + env(safe-area-inset-top)) 10px calc(20px + env(safe-area-inset-bottom)); }
+    .ss-panel.sheet { margin-top: env(safe-area-inset-top); }
+
+    @media (max-width: 380px) {
+      #main-filter { grid-template-columns: minmax(0, 1fr); }
+      #main-filter #accountFilter { letter-spacing: -.65px; }
+    }
+
+    /* 表单：两格一行；下拉、按钮、说明一整行 */
+    .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; align-items: end; }
+    .form-row > * { grid-column: 1 / -1; min-width: 0 !important; max-width: 100% !important; }
+    .form-row > .field { grid-column: auto; }
+    .form-row > .field:has(select) { grid-column: 1 / -1; }
+    .form-row > .field:has(#t-type), .form-row > .field:has(#cf-type) { grid-column: auto; }
+    .form-row > select { width: 100%; }
+    .field > input, .field > select { width: 100% !important; min-width: 0 !important; }
+    .field label { font-size: 13px; }
+    .staff-clients { max-height: 260px; overflow-y: auto; }
+    .staff-clients label { white-space: normal; min-height: 44px; }
+
+    /* 宽表格 -> 一行一张卡。栏名（data-l）由程式补上；弹出视窗里的预览表不动，照旧在自己的框里滑 */
+    .card-sort { display: block; width: 100%; margin-bottom: 10px; }
+    .tab .table-wrap { border: 0; border-radius: 0; overflow: visible; }
+    .tab .table-wrap table, .tab .table-wrap tbody { display: block; background: transparent; }
+    .tab .table-wrap thead { display: none; }
+    .tab .table-wrap tr { display: grid; grid-template-columns: repeat(3, minmax(min-content, 1fr)); gap: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+    .tab .table-wrap td { display: block; min-width: 0; padding: 0 !important; border: 0; background: transparent; text-align: left; font-size: 15px; white-space: normal !important; overflow-wrap: anywhere; }
+    .tab .table-wrap td.num { white-space: nowrap !important; }   /* 数字不可以断成两行，会看错 */
+    .tab .table-wrap td.hint { margin: 0; }
+    .tab .table-wrap td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 1px; font-size: 12px; font-weight: 400; color: var(--muted); }
+    .tab .table-wrap td:empty { display: none; }
+    .tab .table-wrap td[colspan], .tab .table-wrap td.act { grid-column: 1 / -1; }
+    .tab .table-wrap td.act { display: flex; gap: 8px; }
+    .tab .table-wrap td.act .action { flex: 1; }
+    .tab .table-wrap td.empty { padding: 12px 0 !important; text-align: center; }
+    .tab .table-wrap td.hd { grid-column: 1 / 3; order: -9; font-size: 17px; }      /* 卡片标题 */
+    .tab .table-wrap td.hd2 { order: -8; text-align: right; }                         /* 标题右边 */
+    .tab .table-wrap td.sub { order: -7; font-size: 13px; color: var(--muted); }      /* 标题下面的小字 */
+    .tab .table-wrap td.sub2 { grid-column: 2 / -1; order: -6; font-size: 13px; color: var(--muted); text-align: right; }
+    .tab .table-wrap td.wide { grid-column: 1 / -1; }
+    .tab .table-wrap td:is(.hd, .hd2, .sub, .sub2)::before { display: none; }
+    .tab .table-wrap tr.held { background: rgba(241, 196, 15, .08); border-left: 3px solid var(--gold); }
+    .tab .table-wrap tr.held td:first-child { border-left: 0; }
+
+    /* 点一下才展开的卡：交易、投资者、总览的投资者摘要 */
+    .tab .table-wrap tr.fold { position: relative; padding-right: 32px; cursor: pointer; }
+    .tab .table-wrap tr.fold::after { content: "▾"; position: absolute; right: 12px; top: 13px; color: var(--muted); font-size: 14px; }
+    .tab .table-wrap tr.fold.open::after { content: "▴"; }
+    .tab .table-wrap tr.fold:not(.open) td.more { display: none; }
+    #c-body td.hd, #d-client-body td.hd { font-size: 16px; }
+    #c-body td.hd { grid-column: 2 / -1; }
+    #c-body td.sub { grid-column: 1 / 2; order: -10; align-self: center; }
+    #c-body tr.acct-sub { display: none; }
+    #c-body tr.acct-sub.open { display: grid; margin-left: 14px; }
+    #c-body tr.acct-sub td:nth-child(3) { grid-column: 1 / 3; }
+    #d-client-body td.hd { grid-column: 1 / -1; }
+    #v-body td.act { grid-column: 3 / 4; align-self: end; }
+
+    /* 持仓：市值、未实现盈亏、% 放最前 */
+    #h-body tr:not([class]) td:is(:nth-child(7), :nth-child(8), :nth-child(9)) { order: -5; font-size: 16px; font-weight: 600; }
+    #h-body tr.client-header, #h-body tr.acct-header { display: block; margin-bottom: 4px; padding: 6px 2px; background: transparent; border: 0; }
+    #h-body tr.client-header { margin-top: 14px; }
+    #h-body tr.client-header + tr.broker-header + tr.subtotal { display: none; }   /* 只有一间券商、又收着：合计跟券商那张一模一样，不重复 */
+    #h-body tr.broker-header, #h-body tr.subtotal { grid-template-columns: repeat(2, minmax(min-content, 1fr)); background: rgba(52, 152, 219, .10); }
+  }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer onerror="window.__gsiErr = true"></script>
 </head>
 <body>
+
+<!-- 顶栏（V3-42）：固定在最上面。电脑一行排完；窄画面收进 ☰。一定要是 body 的直接子元素，登入页才会一起藏起来 -->
+<div class="topbar" id="topbar">
+  <button class="tb-menu" id="tb-menu" aria-label="菜单 Menu" aria-expanded="false" aria-controls="tb-tabs" onclick="tbMenu()">☰</button>
+  <span class="tb-now" id="tb-now"></span>
+  <div class="tabs" id="tb-tabs">
+    <button class="tab-btn active" data-tab="dashboard">📊 总览 <small>Overview</small></button>
+    <button class="tab-btn" data-tab="portfolio">📈 组合 <small>My Portfolio</small></button>
+    <button class="tab-btn" data-tab="clients">👥 投资者 <small>Investors</small></button>
+    <button class="tab-btn" data-tab="transactions">📝 交易 <small>Transactions</small></button>
+    <button class="tab-btn" data-tab="holdings">💼 持仓 <small>Holdings</small></button>
+    <button class="tab-btn" data-tab="dividends">💰 股息 <small>Dividends</small></button>
+    <button class="tab-btn" data-tab="cashflow">💵 出入金 <small>Cash In/Out</small></button>
+    <button class="tab-btn" data-tab="exdiv">📅 除息 <small>Ex-Dividend</small></button>
+    <button class="tab-btn" data-tab="ipo">🆕 IPO</button>
+    <button class="tab-btn" data-tab="staff">🔑 员工权限 <small>Staff Access</small></button>
+    <button class="tab-btn" data-tab="database">🗄️ 备份与同步 <small>Backup &amp; Sync</small></button>
+  </div>
+</div>
 
 <!-- 登入快过期又续不了 -> 提前讲。以前是让他做完一小时的工才说存不上，顺序是反的。 -->
 <div id="relogin-banner" style="display:none">
@@ -359,7 +505,7 @@
 
 <!-- 登入时先显示上次的资料，这条说明云端还在同步（同步完自己会消失） -->
 <div id="update-banner" style="display:none">
-  <span>🆕 <b>网站有新版本。</b>你现在看到的是旧的一份，按右边就会换成最新的。</span>
+  <span>🆕 <b>网站有新版本。</b>你现在看到的是旧的一份，按「重新整理」就会换成最新的。</span>
   <button class="action small success" onclick="reloadNewVersion()">按这里重新整理</button>
 </div>
 
@@ -430,21 +576,7 @@
   </div>
 </div>
 
-<div class="tabs">
-  <button class="tab-btn active" data-tab="dashboard">📊 总览 Overview</button>
-  <button class="tab-btn" data-tab="portfolio">📈 组合 My Portfolio</button>
-  <button class="tab-btn" data-tab="clients">👥 投资者 Investors</button>
-  <button class="tab-btn" data-tab="transactions">📝 交易 Transactions</button>
-  <button class="tab-btn" data-tab="holdings">💼 持仓 Holdings</button>
-  <button class="tab-btn" data-tab="dividends">💰 股息 Dividends</button>
-  <button class="tab-btn" data-tab="cashflow">💵 出入金 Cash In/Out</button>
-  <button class="tab-btn" data-tab="exdiv">📅 除息 Ex-Dividend</button>
-  <button class="tab-btn" data-tab="ipo">🆕 IPO</button>
-  <button class="tab-btn" data-tab="staff">🔑 员工权限 Staff Access</button>
-  <button class="tab-btn" data-tab="database">🗄️ 备份与同步 Backup &amp; Sync</button>
-</div>
-
-<div class="filter-bar">
+<div class="filter-bar" id="main-filter">
   <label>查看投资者 Filter:</label>
   <select id="clientFilter" onchange="filterChanged()"><option value="all">全部投资者 All Investors</option></select>
   <label>券商 Broker:</label>
@@ -2639,7 +2771,7 @@ function renderAll() {
       for (const bn of brokerNames) {
         const bList = byBroker[bn], mB = measure(bList);
         const bId = `hb-${cid}-${bn.replace(/[^A-Za-z0-9]/g, "")}`;
-        const open = holdOpen[bId] !== undefined ? holdOpen[bId] : (bn === brokerNames[0]);
+        const open = holdOpen[bId] !== undefined ? holdOpen[bId] : (bn === brokerNames[0] && !holdFolded());
         const nAcct = new Set(bList.map(p => p.accountId)).size;
         hBodyHtml += `<tr class="broker-header" onclick="toggleBroker('${bId}', ${open})" style="cursor:pointer">
           <td colspan="4"><span style="display:inline-block;width:14px">${open ? "▾" : "▸"}</span>🏦 <b>${bn}</b>
@@ -3176,6 +3308,8 @@ function fillAccountSelects() {
 // ⚠️ By Stock 只是【显示层】把行合起来，不影响任何储存的成本或盈亏。
 let holdView = localStorage.getItem("hold-view") === "stock" ? "stock" : "account";
 const holdOpen = {};   // 哪几间券商是展开的（默认只展开第一间，5 间全摊开没人看得完）
+const phone = matchMedia("(max-width: 760px)");   // 手机版面（V3-42），跟样式里的 760 一样
+const holdFolded = () => phone.matches && document.getElementById("clientFilter").value === "all";   // 手机 + 全部投资者：默认全部收起来，不然长到滑不完
 function setHoldView(v) {
   holdView = v === "stock" ? "stock" : "account";
   localStorage.setItem("hold-view", holdView);
@@ -6843,12 +6977,25 @@ async function apexLogFlush() {
 }
 
 // ---------- Tabs & init ----------
+// 顶栏（V3-42）：窄画面的 ☰ 菜单，和现在在哪一页
+function tbMenu(on) {
+  const bar = document.getElementById("topbar"), btn = document.getElementById("tb-menu");
+  on = bar.classList.toggle("open", on);
+  btn.setAttribute("aria-expanded", on);
+  btn.textContent = on ? "✕" : "☰";
+}
+function tbNow() { document.getElementById("tb-now").textContent = document.querySelector(".tab-btn.active").firstChild.textContent.trim(); }
+tbNow();
+document.addEventListener("click", e => { if (!e.target.closest("#topbar")) tbMenu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") tbMenu(false); });
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    tbMenu(false); tbNow();
+    if (scrollY) scrollTo(0, 0);   // 顶栏一直在，滑到下面也能换页 -> 从新的那页最上面看起（V3-42）
     if (btn.dataset.tab === "portfolio") pfShow();   // 组合页只在打开时才计算
   };
 });
@@ -6889,15 +7036,18 @@ function applyTableSort(tbody) {
   const blocks = [];
   let cur = null;
   for (const r of rows) {
-    if (r.classList.contains("client-header")) { cur = { head: r, items: [], foot: [] }; blocks.push(cur); continue; }
+    // 券商、户口标题也是分组（V3-42）：以前只认投资者，排序後股票跟户口标题会分开，看不出是哪个户口的
+    if (["client-header", "broker-header", "acct-header"].some(k => r.classList.contains(k))) { cur = { head: r, items: [], foot: [] }; blocks.push(cur); continue; }
     if (!cur) { cur = { head: null, items: [], foot: [] }; blocks.push(cur); }
-    (r.classList.contains("subtotal") ? cur.foot : cur.items).push(r);
+    if (r.classList.contains("subtotal")) cur.foot.push(r);
+    else if (r.classList.contains("acct-sub") && cur.items.length) cur.items[cur.items.length - 1].push(r);   // 投资者页的户口行跟着主人走（V3-42）
+    else cur.items.push([r]);
   }
   for (const b of blocks) {
     // 只在第一次见到这行时记原本位置；排序只是搬动同一批 DOM，重画才会产生新行 -> 那时才重新记
-    b.items.forEach((r, i) => { if (r._i === undefined) r._i = i; });
+    b.items.forEach(([r], i) => { if (r._i === undefined) r._i = i; });
     if (st) {
-      b.items.sort((x, y) => {
+      b.items.sort(([x], [y]) => {
         const a = sortVal(x.cells[st.col]), c = sortVal(y.cells[st.col]);
         let d;
         if (a.n !== null && c.n !== null) d = a.n - c.n;
@@ -6907,13 +7057,13 @@ function applyTableSort(tbody) {
         return st.dir * d || x._i - y._i;         // 平手就保持原本顺序
       });
     } else {
-      b.items.sort((x, y) => x._i - y._i);
+      b.items.sort(([x], [y]) => x._i - y._i);
     }
   }
   const frag = document.createDocumentFragment();
   for (const b of blocks) {
     if (b.head) frag.appendChild(b.head);
-    for (const r of b.items) frag.appendChild(r);
+    for (const r of b.items.flat()) frag.appendChild(r);
     for (const r of b.foot) frag.appendChild(r); // 小计留在最后
   }
   tbody.appendChild(frag);
@@ -6956,6 +7106,98 @@ function initTableSort() {
   }
 }
 initTableSort();
+
+// ---------- 手机版面：表格一行一张卡（V3-42） ----------
+// 画表格的程式完全不动，这里只在手机宽度补：每格的栏名（data-l）、这一格放在卡片哪里（class）、点一下展开、排序下拉。
+// 电脑宽度什么都不补，表格跟以前一样。
+// 每张表的排法：第几栏（0 开始）放哪里。hd 标题 / hd2 标题右边 / sub、sub2 标题下面的小字 / wide 一整行 / more 展开才看得到；没写的照顺序排三格一行
+const CARD_AT = {
+  "t-body": { 2: "hd", 3: "hd2", 0: "sub", 1: "sub2", 5: "more", 7: "more", 8: "more", 9: "more", 10: "more", 14: "more" },
+  "c-body": { 0: "sub", 1: "hd", 2: "wide more", 3: "more", 4: "more", 5: "more", 6: "more" },
+  "d-client-body": { 0: "hd", 1: "wide more", 2: "more", 3: "more", 4: "more", 5: "more" },
+  "d-today-body": { 1: "hd", 4: "hd2", 0: "wide" },
+  "h-body": { 0: "hd", 1: "hd2" },
+  "v-body": { 3: "hd", 6: "hd2", 0: "sub", 1: "sub2", 2: "wide" },
+  "cf-body": { 1: "hd wide", 0: "" },
+  "x-body": { 1: "hd", 0: "hd2", 2: "wide", 5: "wide" },
+  "ent-body": { 1: "hd", 0: "hd2", 2: "wide", 7: "wide" },
+  "s-body": { 1: "hd", 2: "hd2", 0: "wide", 3: "wide" },
+  "a-body": { 1: "hd wide", 0: "wide" },
+};
+// 展开了哪几张：照资料记，不是照第几行 -> 背景同步重画之後照样开着（不然编辑、删除到一半会自己收起来）
+const cardOpen = {
+  "t-body": { on: new Set(), key: r => { const b = r.querySelector("button[onclick]"); return b ? b.getAttribute("onclick") + r.cells[3].textContent : r.textContent; } },   // 转仓两行按钮一样，要加类型
+  "c-body": { on: new Set(), key: r => { const b = r.querySelector("button[onclick]"); return b ? b.getAttribute("onclick") : ""; } },
+  "d-client-body": { on: new Set(), key: r => r.cells[0].textContent },
+};
+const cardOwner = r => { const a = accountById(r.id.slice("acctrow-".length)); return a ? `editClient('${a.clientId}')` : ""; };   // 户口行是谁的
+function cardTidy(tb) {
+  if (!phone.matches) return;
+  const at = CARD_AT[tb.id] || {}, fold = cardOpen[tb.id], heads = [...tb.closest("table").tHead.rows[0].cells].map(h => (h.dataset.label || h.textContent).trim());
+  for (const r of tb.rows) {
+    const plain = !r.className || r.classList.contains("held") || r.classList.contains("fold"), one = r.cells.length === 1;
+    let c = 0;
+    for (const td of r.cells) {
+      if (td.colSpan === 1 && heads[c]) td.dataset.l = heads[c];
+      if (plain && !one && at[c]) td.classList.add(...at[c].split(" "));
+      if (fold && td.textContent.trim() === "-") td.classList.add("more");   // 没有东西的格（例如买入没有盈亏）展开才显示
+      if (td.cellIndex && td.cellIndex === r.cells.length - 1 && td.querySelector("button.action")) td.classList.add("act");
+      c += td.colSpan;
+    }
+    if (!fold || one) continue;
+    if (r.classList.contains("acct-sub")) {
+      if (r.classList.contains("flash")) fold.on.add(cardOwner(r));   // 刚加 / 刚改的户口：主人那张自动展开，才滑得过去给他看
+    } else { r.classList.add("fold"); r.classList.toggle("open", fold.on.has(fold.key(r))); }
+  }
+  if (tb.id === "c-body") for (const r of tb.rows) {
+    if (r.classList.contains("acct-sub")) r.classList.toggle("open", fold.on.has(cardOwner(r)));
+    else if (r.classList.contains("fold")) r.classList.toggle("open", fold.on.has(fold.key(r)));
+  }
+  cardSortShow(tb.id);
+}
+document.addEventListener("click", e => {
+  if (!phone.matches || e.target.closest("button, a, input, select, label")) return;
+  const r = e.target.closest("tr.fold"), fold = r && cardOpen[r.parentNode.id];
+  if (!fold) return;
+  const k = fold.key(r);
+  if (!fold.on.delete(k)) fold.on.add(k);
+  cardTidy(r.parentNode);
+});
+// 手机没有表头可以点 -> 每张可排序的表上面放一个下拉，叫的是原本的排序（setTxSort / 点那个表头）
+function cardSortShow(id) {
+  const sel = document.querySelector(`.card-sort[data-tb="${id}"]`);
+  if (!sel) return;
+  const st = id === "t-body" ? txSort && { col: [...document.getElementById("t-head").cells].findIndex(h => h.dataset.key === txSort.key), dir: txSort.dir } : tableSort.get(id);
+  sel.value = st ? `${st.col}:${st.dir}` : "";
+}
+function cardSortPick(sel) {
+  const id = sel.dataset.tb, ths = document.getElementById(id).closest("table").tHead.rows[0].cells;
+  const [col, dir] = sel.value ? sel.value.split(":").map(Number) : [-1, 0];
+  // 原本的排序是同一栏按一下 ▲、再按 ▼、第三下取消 -> 先摆成「再按一下就到」的样子，再按一下（只重画一次）
+  if (id === "t-body") {
+    const key = dir ? ths[col].dataset.key : txSort && txSort.key;
+    if (!key) return;
+    txSort = dir === 1 ? null : { key, dir: dir ? 1 : -1 };
+    setTxSort(key);
+  } else {
+    const c = dir ? col : (tableSort.get(id) || {}).col;
+    if (c === undefined) return;
+    if (dir === 1) tableSort.delete(id); else tableSort.set(id, { col: c, dir: dir ? 1 : -1 });
+    ths[c].click();
+  }
+  cardSortShow(id);
+}
+const cardTables = [...document.querySelectorAll(".tab .table-wrap tbody[id]")];
+for (const tb of cardTables) {
+  const sel = document.createElement("select");
+  sel.className = "card-sort"; sel.dataset.tb = tb.id; sel.setAttribute("aria-label", "排序 Sort");
+  sel.append(new Option("排序：原本次序", ""));
+  [...tb.closest("table").tHead.rows[0].cells].forEach((h, i) => { if (h.dataset.label) sel.append(new Option(`排序：${h.dataset.label} ▲`, `${i}:1`), new Option(`排序：${h.dataset.label} ▼`, `${i}:-1`)); });
+  sel.onchange = () => cardSortPick(sel);
+  tb.closest(".table-wrap").prepend(sel);
+  new MutationObserver(() => cardTidy(tb)).observe(tb, { childList: true });
+}
+phone.addEventListener("change", () => renderAll());   // 转横、拉宽视窗：重画一次，两种版面才不会混在一起
 
 document.getElementById("t-date").value = today();
 document.getElementById("v-date").value = today();
@@ -7006,7 +7248,7 @@ const SelPick = (() => {
   function place() {
     const vv = window.visualViewport, W = vv ? vv.width : innerWidth, H = vv ? vv.height : innerHeight, x0 = vv ? vv.offsetLeft : 0, y0 = vv ? vv.offsetTop : 0;
     const p = cur.panel.style;
-    if (cur.sheet) { p.left = x0 + 8 + "px"; p.width = W - 16 + "px"; p.top = y0 + 8 + "px"; p.maxHeight = H - 16 + "px"; return; }
+    if (cur.sheet) { p.left = x0 + 8 + "px"; p.width = W - 16 + "px"; p.top = y0 + 8 + "px"; p.maxHeight = `calc(${H - 16}px - env(safe-area-inset-top))`; return; }
     const r = cur.sel.getBoundingClientRect(), w = Math.min(Math.max(r.width, cur.all.length > FEW ? 340 : 220), W - 16);
     const below = y0 + H - r.bottom - 12, above = r.top - y0 - 12, down = below >= 260 || below >= above, h = Math.min(420, Math.max(180, down ? below : above));
     p.width = w + "px"; p.left = Math.max(x0 + 8, Math.min(r.left, x0 + W - w - 8)) + "px"; p.maxHeight = h + "px";
