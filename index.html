@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Inner Circle Ptracker 投资组合追踪</title>
+<script>
+  // 只打网域进来的人，转去 Ptracker。用 replace：不留在「返回」纪录；后面的参数照带（例如 ?list=1）
+  location.replace("portfolio-tracker.html" + location.search + location.hash);
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=portfolio-tracker.html"></noscript>
+<meta name="theme-color" content="#0f1419">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  html { background: #0f1419; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  a { color: #3498db; font-size: 16px; padding: 14px 20px; }
+</style>
+</head>
+<body>
+<a href="portfolio-tracker.html">打开 Inner Circle Ptracker</a>
+</body>
+</html>
