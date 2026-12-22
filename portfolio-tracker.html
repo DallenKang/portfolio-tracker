@@ -26,7 +26,7 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
@@ -342,6 +342,91 @@
   .tgt-link { color: var(--green); text-decoration: none; border-bottom: 1px dotted var(--green); }
   .tgt-src { font-weight: 400; color: var(--muted); font-size: 11px; }
   .tgt-none { font-weight: 400; color: var(--muted); }
+  /* ============ 图示（V3-43） ============
+     Lucide 1.94.0。形状直接写在这里，不连外部；颜色、大小跟着旁边的字。用法：<span class="ic i-名字" aria-hidden="true"></span>
+     ⚠️ cloud-download = 从云端载入到本机（会盖掉本机），cloud-upload = 把本机存到云端（会盖掉云端），两个不可以调换。
+
+     ISC License
+
+     Copyright (c) 2026 Lucide Icons and Contributors
+
+     Permission to use, copy, modify, and/or distribute this software for any
+     purpose with or without fee is hereby granted, provided that the above
+     copyright notice and this permission notice appear in all copies.
+
+     THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+     WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+     MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+     ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+     WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+     ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+     OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+     ---
+
+     The following Lucide icons are derived from the Feather project:
+
+     airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+     The MIT License (MIT) (for the icons listed above)
+
+     Copyright (c) 2013-present Cole Bemis
+
+     Permission is hereby granted, free of charge, to any person obtaining a copy
+     of this software and associated documentation files (the "Software"), to deal
+     in the Software without restriction, including without limitation the rights
+     to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+     copies of the Software, and to permit persons to whom the Software is
+     furnished to do so, subject to the following conditions:
+
+     The above copyright notice and this permission notice shall be included in all
+     copies or substantial portions of the Software.
+
+     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+     IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+     FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+     AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+     SOFTWARE.
+  */
+  .ic { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+  .i-layout-dashboard { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='7' height='9' x='3' y='3' rx='1'/%3E%3Crect width='7' height='5' x='14' y='3' rx='1'/%3E%3Crect width='7' height='9' x='14' y='12' rx='1'/%3E%3Crect width='7' height='5' x='3' y='16' rx='1'/%3E%3C/svg%3E"); }
+  .i-chart-line { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v16a2 2 0 0 0 2 2h16'/%3E%3Cpath d='m19 9-5 5-4-4-3 3'/%3E%3C/svg%3E"); }
+  .i-users { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Cpath d='M16 3.128a4 4 0 0 1 0 7.744'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3C/svg%3E"); }
+  .i-notebook-pen { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4'/%3E%3Cpath d='M2 6h4'/%3E%3Cpath d='M2 10h4'/%3E%3Cpath d='M2 14h4'/%3E%3Cpath d='M2 18h4'/%3E%3Cpath d='M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z'/%3E%3C/svg%3E"); }
+  .i-briefcase-business { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 12h.01'/%3E%3Cpath d='M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2'/%3E%3Cpath d='M22 13a18.15 18.15 0 0 1-20 0'/%3E%3Crect width='20' height='14' x='2' y='6' rx='2'/%3E%3C/svg%3E"); }
+  .i-hand-coins { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 15h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 17'/%3E%3Cpath d='m7 21 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9'/%3E%3Cpath d='m2 16 6 6'/%3E%3Ccircle cx='16' cy='9' r='2.9'/%3E%3Ccircle cx='6' cy='5' r='3'/%3E%3C/svg%3E"); }
+  .i-banknote { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='12' x='2' y='6' rx='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M6 12h.01M18 12h.01'/%3E%3C/svg%3E"); }
+  .i-calendar-days { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v3'/%3E%3Cpath d='M16 2v3'/%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M3 9h18'/%3E%3Cpath d='M8 13h.01'/%3E%3Cpath d='M12 13h.01'/%3E%3Cpath d='M16 13h.01'/%3E%3Cpath d='M8 17h.01'/%3E%3Cpath d='M12 17h.01'/%3E%3Cpath d='M16 17h.01'/%3E%3C/svg%3E"); }
+  .i-key-round { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z'/%3E%3Ccircle cx='16.5' cy='7.5' r='.5' fill='currentColor'/%3E%3C/svg%3E"); }
+  .i-database { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5'/%3E%3Cpath d='M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E"); }
+  .i-rocket { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5'/%3E%3Cpath d='M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09'/%3E%3Cpath d='M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z'/%3E%3Cpath d='M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05'/%3E%3C/svg%3E"); }
+  .i-merge { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 6 4-4 4 4'/%3E%3Cpath d='M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22'/%3E%3Cpath d='m20 22-5-5'/%3E%3C/svg%3E"); }
+  .i-refresh-cw { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'/%3E%3Cpath d='M21 3v5h-5'/%3E%3Cpath d='M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'/%3E%3Cpath d='M8 16H3v5'/%3E%3C/svg%3E"); }
+  .i-landmark { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 18v-7'/%3E%3Cpath d='M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z'/%3E%3Cpath d='M14 18v-7'/%3E%3Cpath d='M18 18v-7'/%3E%3Cpath d='M3 22h18'/%3E%3Cpath d='M6 18v-7'/%3E%3C/svg%3E"); }
+  .i-eraser { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21'/%3E%3Cpath d='m5.082 11.09 8.828 8.828'/%3E%3C/svg%3E"); }
+  .i-file-up { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5'/%3E%3Cpath d='M12 12v6'/%3E%3Cpath d='m15 15-3-3-3 3'/%3E%3C/svg%3E"); }
+  .i-list { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h.01'/%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 19h.01'/%3E%3Cpath d='M8 5h13'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 19h13'/%3E%3C/svg%3E"); }
+  .i-book-text { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20'/%3E%3Cpath d='M8 11h8'/%3E%3Cpath d='M8 7h6'/%3E%3C/svg%3E"); }
+  .i-search { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 21-4.34-4.34'/%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3C/svg%3E"); }
+  .i-arrow-right-left { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m16 3 4 4-4 4'/%3E%3Cpath d='M20 7H4'/%3E%3Cpath d='m8 21-4-4 4-4'/%3E%3Cpath d='M4 17h16'/%3E%3C/svg%3E"); }
+  .i-file-text { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5'/%3E%3Cpath d='M10 9H8'/%3E%3Cpath d='M16 13H8'/%3E%3Cpath d='M16 17H8'/%3E%3C/svg%3E"); }
+  .i-image-up { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10l-3.1-3.1a2 2 0 0 0-2.814.014L6 21'/%3E%3Cpath d='m14 19.5 3-3 3 3'/%3E%3Cpath d='M17 22v-5.5'/%3E%3Ccircle cx='9' cy='9' r='2'/%3E%3C/svg%3E"); }
+  .i-scan-search { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7V5a2 2 0 0 1 2-2h2'/%3E%3Cpath d='M17 3h2a2 2 0 0 1 2 2v2'/%3E%3Cpath d='M21 17v2a2 2 0 0 1-2 2h-2'/%3E%3Cpath d='M7 21H5a2 2 0 0 1-2-2v-2'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='m16 16-1.9-1.9'/%3E%3C/svg%3E"); }
+  .i-gift { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v14'/%3E%3Cpath d='M20 11v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8'/%3E%3Cpath d='M7.5 7a1 1 0 0 1 0-5A4.8 8 0 0 1 12 7a4.8 8 0 0 1 4.5-5 1 1 0 0 1 0 5'/%3E%3Crect x='3' y='7' width='18' height='4' rx='1'/%3E%3C/svg%3E"); }
+  .i-file-output { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5'/%3E%3Cpath d='M4 9.344V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-1.821-1.172'/%3E%3Cpath d='m7 12-3 3'/%3E%3Cpath d='m7 18-3-3h8'/%3E%3C/svg%3E"); }
+  .i-file-spreadsheet { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5'/%3E%3Cpath d='M8 13h2'/%3E%3Cpath d='M14 13h2'/%3E%3Cpath d='M8 17h2'/%3E%3Cpath d='M14 17h2'/%3E%3C/svg%3E"); }
+  .i-file-input { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2v5a1 1 0 0 0 1 1h5'/%3E%3Cpath d='M4 11V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1'/%3E%3Cpath d='M4 15h8'/%3E%3Cpath d='m9 18 3-3-3-3'/%3E%3C/svg%3E"); }
+  .i-trash-2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3Cpath d='M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'/%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'/%3E%3C/svg%3E"); }
+  .i-cloud { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9'/%3E%3C/svg%3E"); }
+  .i-cloud-download { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21v-8'/%3E%3Cpath d='M5 16.748A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742'/%3E%3Cpath d='m9 18 3 3 3-3'/%3E%3C/svg%3E"); }
+  .i-cloud-upload { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 13v8'/%3E%3Cpath d='M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742'/%3E%3Cpath d='m9 16 3-3 3 3'/%3E%3C/svg%3E"); }
+  .i-calendar-clock { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 2v3'/%3E%3Cpath d='M17 15.5v1.7l1 .625'/%3E%3Cpath d='M21 8.936V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.935'/%3E%3Cpath d='M3 9h9.873'/%3E%3Cpath d='M8 2v3'/%3E%3Ccircle cx='17' cy='17' r='5'/%3E%3C/svg%3E"); }
+  .i-calendar { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v3'/%3E%3Cpath d='M16 2v3'/%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M3 9h18'/%3E%3C/svg%3E"); }
+  .i-pencil { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E"); }
+  button.del-soft { color: #ff8a95; }   /* 股息的「删除」：灰框淡红字，不要整列大红 */
+
   /* ============ 手机 + 电脑版面（V3-42） ============
      同一个网站：电脑（>1080）菜单一行、固定在上面；窄一点（≤1080）菜单收进 ☰；手机（≤760）叠成一栏、表格一行一张卡。
      只改排法：不改表格每一格的内容、不改栏位顺序（通用排序靠栏位位置）。卡片的栏名、展开、排序下拉在程式的「手机版面」那段。 */
@@ -358,13 +443,13 @@
   .topbar .tab-btn.active small { color: #fff; }
   #main-filter label { white-space: nowrap; }
   /* 筛选栏：户口那格要放得下「APEX Securities · Retailer Account · 号码」整个名字，券商、股票固定宽，剩下的给投资者。
-     一行放不下（小过 1340）-> 两行：投资者 + 券商、户口 + 股票 */
+     一行放不下（小过 1480）-> 两行：投资者 + 券商、户口 + 股票 */
   #main-filter select { min-width: 0; }
   #main-filter #clientFilter { flex: 1 1 0; }
   #main-filter #accountFilter { flex: 0 0 332px; }
   #main-filter #brokerFilter { flex: 0 0 170px; }
   #main-filter #stockFilter { flex: 0 0 122px; }
-  @media (max-width: 1339px) {
+  @media (max-width: 1479px) {
     #main-filter { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 167px; gap: 8px; }
     #main-filter select { padding-left: 8px; padding-right: 8px; }
   }
@@ -479,17 +564,17 @@
   <button class="tb-menu" id="tb-menu" aria-label="菜单 Menu" aria-expanded="false" aria-controls="tb-tabs" onclick="tbMenu()">☰</button>
   <span class="tb-now" id="tb-now"></span>
   <div class="tabs" id="tb-tabs">
-    <button class="tab-btn active" data-tab="dashboard">📊 总览 <small>Overview</small></button>
-    <button class="tab-btn" data-tab="portfolio">📈 组合 <small>My Portfolio</small></button>
-    <button class="tab-btn" data-tab="clients">👥 投资者 <small>Investors</small></button>
-    <button class="tab-btn" data-tab="transactions">📝 交易 <small>Transactions</small></button>
-    <button class="tab-btn" data-tab="holdings">💼 持仓 <small>Holdings</small></button>
-    <button class="tab-btn" data-tab="dividends">💰 股息 <small>Dividends</small></button>
-    <button class="tab-btn" data-tab="cashflow">💵 出入金 <small>Cash In/Out</small></button>
-    <button class="tab-btn" data-tab="exdiv">📅 除息 <small>Ex-Dividend</small></button>
-    <button class="tab-btn" data-tab="ipo">🆕 IPO</button>
-    <button class="tab-btn" data-tab="staff">🔑 员工权限 <small>Staff Access</small></button>
-    <button class="tab-btn" data-tab="database">🗄️ 备份与同步 <small>Backup &amp; Sync</small></button>
+    <button class="tab-btn active" data-tab="dashboard"><span class="ic i-layout-dashboard" aria-hidden="true"></span> <span class="tn">总览</span> <small>Overview</small></button>
+    <button class="tab-btn" data-tab="portfolio"><span class="ic i-chart-line" aria-hidden="true"></span> <span class="tn">组合</span> <small>My Portfolio</small></button>
+    <button class="tab-btn" data-tab="clients"><span class="ic i-users" aria-hidden="true"></span> <span class="tn">投资者</span> <small>Investors</small></button>
+    <button class="tab-btn" data-tab="transactions"><span class="ic i-notebook-pen" aria-hidden="true"></span> <span class="tn">交易</span> <small>Transactions</small></button>
+    <button class="tab-btn" data-tab="holdings"><span class="ic i-briefcase-business" aria-hidden="true"></span> <span class="tn">持仓</span> <small>Holdings</small></button>
+    <button class="tab-btn" data-tab="dividends"><span class="ic i-hand-coins" aria-hidden="true"></span> <span class="tn">股息</span> <small>Dividends</small></button>
+    <button class="tab-btn" data-tab="cashflow"><span class="ic i-banknote" aria-hidden="true"></span> <span class="tn">出入金</span> <small>Cash In/Out</small></button>
+    <button class="tab-btn" data-tab="exdiv"><span class="ic i-calendar-days" aria-hidden="true"></span> <span class="tn">除息</span> <small>Ex-Dividend</small></button>
+    <button class="tab-btn" data-tab="ipo"><span class="ic i-rocket" aria-hidden="true"></span> <span class="tn">IPO</span></button>
+    <button class="tab-btn" data-tab="staff"><span class="ic i-key-round" aria-hidden="true"></span> <span class="tn">员工权限</span> <small>Staff Access</small></button>
+    <button class="tab-btn" data-tab="database"><span class="ic i-database" aria-hidden="true"></span> <span class="tn">备份与同步</span> <small>Backup &amp; Sync</small></button>
   </div>
 </div>
 
@@ -519,7 +604,7 @@
   ⚠️ 系统错误：IPO 数据抓不到了（很可能数据源被封/挂了，不是「没有 IPO」）。请<b>截图发给 Claude</b> 修复。
 </div>
 
-<h1>📈 Inner Circle Ptracker</h1>
+<h1><span class="ic i-chart-line" aria-hidden="true"></span> Inner Circle Ptracker</h1>
 <p class="subtitle" id="app-subtitle">多组合管理 · 费用自动计算 · 股息自动入账 · 数据云端同步</p>
 
 <div class="filter-bar" id="signin-banner" style="display:none">
@@ -537,7 +622,7 @@
 <!-- 登入 / 注册页（未登入时显示） -->
 <div id="auth-screen" style="display:none; max-width:460px; margin:6vh auto;">
   <div class="form-card" style="text-align:center; position:relative">
-    <div style="font-size:40px; line-height:1">📈</div>
+    <div style="font-size:40px; line-height:1"><span class="ic i-chart-line" aria-hidden="true"></span></div>
     <h3 style="margin:6px 0 4px; font-size:20px">Inner Circle Ptracker</h3>
     <p class="hint" style="margin:0 0 18px">你的持仓、盈亏、股息，一个地方看完</p>
 
@@ -726,7 +811,7 @@
 
   <!-- 合并：把重复注册的空白户口并进他原本那一位 -->
   <div class="form-card" id="merge-card" style="display:none; border-color:var(--gold)">
-    <h3>🔗 合并重复的投资者</h3>
+    <h3><span class="ic i-merge" aria-hidden="true"></span> 合并重复的投资者</h3>
     <p class="hint" id="merge-desc"></p>
     <div class="form-row">
       <div class="field" style="min-width:280px"><label>并进哪一位（保留他原本的交易记录）</label><select id="merge-target" onchange="previewMerge()"></select></div>
@@ -771,7 +856,7 @@
   <div class="form-card">
     <h3>现价 Prices</h3>
     <div class="form-row">
-      <button class="action success" onclick="fetchAllPrices()">🔄 一键抓取 Bursa 闭市价</button>
+      <button class="action success" onclick="fetchAllPrices()"><span class="ic i-refresh-cw" aria-hidden="true"></span> 一键抓取 Bursa 闭市价</button>
       <span class="hint" id="p-status" style="margin:0">打开网页会自动抓价，这个按钮是手动刷新用。</span>
     </div>
     <div class="form-row" style="margin-top:12px">
@@ -785,8 +870,8 @@
   </div>
   <div class="filter-bar">
     <label>视图 View:</label>
-    <button class="action small" id="btn-hview-acct" onclick="setHoldView('account')">🏦 按户口 By Account</button>
-    <button class="action small ghost" id="btn-hview-stock" onclick="setHoldView('stock')">📈 按股票 By Stock</button>
+    <button class="action small" id="btn-hview-acct" onclick="setHoldView('account')"><span class="ic i-landmark" aria-hidden="true"></span> 按户口 By Account</button>
+    <button class="action small ghost" id="btn-hview-stock" onclick="setHoldView('stock')"><span class="ic i-chart-line" aria-hidden="true"></span> 按股票 By Stock</button>
     <span class="hint" id="hview-hint" style="margin:0"></span>
   </div>
   <div class="table-wrap">
@@ -819,7 +904,7 @@
       <div class="field"><label>Stamp Duty</label><input type="number" step="any" id="t-stamp" class="fee"></div>
       <div class="field"><label>Clearing Fee</label><input type="number" step="any" id="t-clearing" class="fee"></div>
       <button class="action" id="t-add-btn" onclick="addTransaction()">添加交易</button>
-      <button class="action ghost" onclick="clearTxForm()" title="清掉股票、代码、股数、价格、费用（投资者、户口、日期不动）">🧹 清空重填</button>
+      <button class="action ghost" onclick="clearTxForm()" title="清掉股票、代码、股数、价格、费用（投资者、户口、日期不动）"><span class="ic i-eraser" aria-hidden="true"></span> 清空重填</button>
       <button class="action ghost" id="t-cancel-btn" style="display:none" onclick="cancelEditTx()">取消修改</button>
     </div>
     <p class="net-preview" id="t-preview">输入股数和价格后，三项费用会自动计算（黄框的可以手动改）。</p>
@@ -827,7 +912,7 @@
   <!-- 上传 APEX 成交单（V3-15）：只有 owner 看得到；PDF 只在这台电脑读，不上传、不存档 -->
   <div class="form-card apex-only" id="apex-drop" ondragenter="apexDragIn(event)" ondragover="apexDragOver(event)" ondragleave="apexDragOut(event)" ondrop="apexDrop(event)">
     <div class="form-row" style="align-items:center">
-      <button class="action" title="也可以截图後直接 Ctrl+V" onclick="document.getElementById('apex-file').click()">📄 Brokerage Upload</button>
+      <button class="action" title="也可以截图後直接 Ctrl+V" onclick="document.getElementById('apex-file').click()"><span class="ic i-file-up" aria-hidden="true"></span> Brokerage Upload</button>
       <input type="file" id="apex-file" accept="application/pdf,.pdf,image/png,image/jpeg,.png,.jpg,.jpeg" multiple style="display:none" onchange="brokerPicked(this)">
       <select id="shot-acct" style="max-width:340px" title="上传券商截图前，先选这些截图是哪位投资者的哪个户口（APEX 单据 PDF 不用选）"></select>
       <span class="hint" id="apex-status" style="margin:0"></span>   <!-- 平常空着；读取中 / 整份拒绝的原因 / 已导入几笔 才显示（Dallen 11/25 要拿掉说明字） -->
@@ -835,8 +920,8 @@
   </div>
   <div class="filter-bar">
     <label>视图:</label>
-    <button class="action small" id="btn-view-journal" onclick="setTxView('journal')">📃 流水</button>
-    <button class="action small ghost" id="btn-view-tacct" onclick="setTxView('taccount')">📒 T-Account</button>
+    <button class="action small" id="btn-view-journal" onclick="setTxView('journal')"><span class="ic i-list" aria-hidden="true"></span> 流水</button>
+    <button class="action small ghost" id="btn-view-tacct" onclick="setTxView('taccount')"><span class="ic i-book-text" aria-hidden="true"></span> T-Account</button>
     <span class="hint" id="stock-summary" style="margin:0 0 0 10px"></span>
   </div>
   <div class="table-wrap" id="journal-wrap">
@@ -931,7 +1016,7 @@
 <!-- 重查红股 / 股息（V3-09）：按现在的交易重算，跟记录对不上的列出来，打勾才改 -->
 <div id="recheck-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box">
-    <h3>🔍 红股 / 股息的股数对不上</h3>
+    <h3><span class="ic i-search" aria-hidden="true"></span> 红股 / 股息的股数对不上</h3>
     <p class="hint" id="recheck-intro" style="margin:0 0 6px;line-height:1.6"></p>
     <div id="recheck-list"></div>
     <div class="rc-btns">
@@ -944,7 +1029,7 @@
 <!-- 漏记的股息（2026-12-11）：Pick@Stock 查到顾客应该收到、Ptracker 没记的，列出来给 Dallen 打勾才记 -->
 <div id="div-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box" style="max-width:860px">
-    <h3 id="div-title">💰 漏记的股息</h3>
+    <h3 id="div-title"><span class="ic i-hand-coins" aria-hidden="true"></span> 漏记的股息</h3>
     <p class="hint" id="div-intro" style="margin:0 0 8px;line-height:1.6"></p>
     <div id="div-tools" style="margin:0 0 6px"><button class="action small ghost" onclick="divCheckAll(true)">全部打勾</button>
       <button class="action small ghost" onclick="divCheckAll(false)">全部取消</button></div>
@@ -961,7 +1046,7 @@
 <!-- 转仓（V3-10）：同一位投资者把股票从一个户口搬到另一个户口。不是买卖：不收费、没有盈亏、不碰现金 -->
 <div id="xfer-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box">
-    <h3 id="xfer-title">🔁 转仓</h3>
+    <h3 id="xfer-title"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</h3>
     <p id="xfer-from" style="margin:0 0 10px;line-height:1.6"></p>
     <div class="form-row">
       <div class="field"><label>转到哪个户口</label><select id="xfer-to"></select></div>
@@ -979,7 +1064,7 @@
 <!-- 上传 APEX 成交单（V3-15）：先列出来给 Dallen 看，打勾才存 -->
 <div id="apex-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box">
-    <h3 id="apex-title">📄 APEX 成交单</h3>
+    <h3 id="apex-title"><span class="ic i-file-text" aria-hidden="true"></span> APEX 成交单</h3>
     <p class="hint" id="apex-summary" style="margin:0 0 8px;line-height:1.6"></p>
     <div class="table-wrap">
       <table>
@@ -999,7 +1084,7 @@
 <!-- 上传券商截图（V3-20）：读完先列出来给 Dallen 看，打勾才存；图片读完就丢 -->
 <div id="shot-modal" class="ic-modal" role="dialog" aria-modal="true">
   <div class="box">
-    <h3 id="shot-title">🖼️ 券商截图</h3>
+    <h3 id="shot-title"><span class="ic i-image-up" aria-hidden="true"></span> 券商截图</h3>
     <p class="hint" id="shot-summary" style="margin:0 0 8px;line-height:1.6"></p>
     <div id="shot-rejected" class="hint" style="margin:0 0 8px;line-height:1.6"></div>
     <div class="table-wrap">
@@ -1020,12 +1105,12 @@
 <!-- ============ EX-DIVIDEND ============ -->
 <div class="tab" id="tab-exdiv">
   <div class="form-card">
-    <h3>📅 Bursa 即将 Ex-Dividend（未来 30 天）</h3>
+    <h3><span class="ic i-calendar-days" aria-hidden="true"></span> Bursa 即将 Ex-Dividend（未来 30 天）</h3>
     <div class="form-row">
-      <button class="action success" onclick="refreshExDiv(); refreshEntitlements(false)">🔄 刷新列表</button>
-      <button class="action" onclick="syncDividends({ open: true })">📥 查漏记的股息（近5年）</button>
-      <button class="action" onclick="backfillSplits(false).then(() => syncDividends({ silent: true, open: true }))">🎁 检查红股/拆股（近5年）</button>
-      <button class="action" onclick="openRecheck(null)">🔍 重查红股/股息股数</button>
+      <button class="action success" onclick="refreshExDiv(); refreshEntitlements(false)"><span class="ic i-refresh-cw" aria-hidden="true"></span> 刷新列表</button>
+      <button class="action" onclick="syncDividends({ open: true })"><span class="ic i-scan-search" aria-hidden="true"></span> 查漏记的股息（近5年）</button>
+      <button class="action" onclick="backfillSplits(false).then(() => syncDividends({ silent: true, open: true }))"><span class="ic i-gift" aria-hidden="true"></span> 检查红股/拆股（近5年）</button>
+      <button class="action" onclick="openRecheck(null)"><span class="ic i-search" aria-hidden="true"></span> 重查红股/股息股数</button>
       <span class="hint" id="x-status" style="margin:0">-</span>
     </div>
     <p class="hint">投资者持股的股息以 Pick@Stock（持牌 Bursa 数据）为准，i3investor 用来看全马、互相核对。打开网页时如果数据超过 12 小时会自动刷新。<span class="gold">金色行</span> = 有投资者持仓的 counter，记得提醒他！</p>
@@ -1037,7 +1122,7 @@
     </table>
   </div>
 
-  <h2 class="section">🎁 红股 / 拆股 / 送股 <span class="hint" style="font-weight:400">Bonus Issue · Share Dividend · Consolidation（不常有，留意比例）</span></h2>
+  <h2 class="section"><span class="ic i-gift" aria-hidden="true"></span> 红股 / 拆股 / 送股 <span class="hint" style="font-weight:400">Bonus Issue · Share Dividend · Consolidation（不常有，留意比例）</span></h2>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Ex Date</th><th>Stock</th><th>类型</th><th>比例 Ratio</th><th class="num">倍数</th><th class="num">现价</th><th>公布日期</th><th>投资者持有</th></tr></thead>
@@ -1049,9 +1134,9 @@
 <!-- ============ IPO ============ -->
 <div class="tab" id="tab-ipo">
   <div class="form-card">
-    <h3>🆕 Bursa IPO 上市提醒（ACE & Main Market）</h3>
+    <h3><span class="ic i-rocket" aria-hidden="true"></span> Bursa IPO 上市提醒（ACE & Main Market）</h3>
     <div class="form-row">
-      <button class="action success" onclick="refreshIPO()">🔄 刷新列表</button>
+      <button class="action success" onclick="refreshIPO()"><span class="ic i-refresh-cw" aria-hidden="true"></span> 刷新列表</button>
       <span class="hint" id="ipo-status" style="margin:0">-</span>
     </div>
     <p class="hint">每个星期日打开就能看到接下来要上市的公司：上市日期、IPO 价格、超额认购（oversubscribed）、行业、研究行目标价。数据来自 KLSE Screener，打开网页时超过 12 小时会自动刷新。<span class="gold">金边卡</span> = 7 天内上市。</p>
@@ -1104,15 +1189,15 @@
 <!-- ============ DATABASE ============ -->
 <div class="tab" id="tab-database">
   <div class="toolbar">
-    <button class="action" onclick="exportJSON()">📤 导出 JSON 备份</button>
-    <button class="action" onclick="exportCSV()">📤 导出 CSV (Excel)</button>
-    <button class="action" onclick="document.getElementById('importFile').click()">📥 导入 JSON 备份</button>
+    <button class="action" onclick="exportJSON()"><span class="ic i-file-output" aria-hidden="true"></span> 导出 JSON 备份</button>
+    <button class="action" onclick="exportCSV()"><span class="ic i-file-spreadsheet" aria-hidden="true"></span> 导出 CSV (Excel)</button>
+    <button class="action" onclick="document.getElementById('importFile').click()"><span class="ic i-file-input" aria-hidden="true"></span> 导入 JSON 备份</button>
     <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
-    <button class="action danger" onclick="clearAll()">🗑️ 清空全部数据</button>
+    <button class="action danger" onclick="clearAll()"><span class="ic i-trash-2" aria-hidden="true"></span> 清空全部数据</button>
   </div>
   <p class="hint" style="margin-bottom:16px">数据主要存在云端（下面的 Google Sheet），这台电脑只是本机副本 —— 换电脑或换浏览器，登入後会重新载入。JSON 备份是额外多一层保险，建议偶尔导一次。CSV 格式跟你的 Excel 类似，每一行一笔交易（含 investor、gross、三项费用、net、P/L）。</p>
 
-  <h2 class="section">☁️ Google Sheet 云端同步</h2>
+  <h2 class="section"><span class="ic i-cloud" aria-hidden="true"></span> Google Sheet 云端同步</h2>
   <div class="form-card">
     <div class="form-row" style="align-items:center">
       <div id="gsi-button"></div>
@@ -1120,8 +1205,8 @@
       <button class="action ghost small" id="gsi-signout" style="display:none" onclick="googleSignOut()">登出</button>
     </div>
     <div class="form-row" style="margin-top:12px">
-      <button class="action success" onclick="pullCloud(false)">⬇️ 从云端载入到本机</button>
-      <button class="action" onclick="pushCloud(false)">⬆️ 把本机存到云端</button>
+      <button class="action success" onclick="pullCloud(false)"><span class="ic i-cloud-download" aria-hidden="true"></span> 从云端载入到本机</button>
+      <button class="action" onclick="pushCloud(false)"><span class="ic i-cloud-upload" aria-hidden="true"></span> 把本机存到云端</button>
       <label style="display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px">
         <input type="checkbox" id="cloud-auto" style="min-width:auto" onchange="toggleCloudAuto()"> 自动同步（每次改动自动存云端）
       </label>
@@ -1995,8 +2080,8 @@ function reportAutoBackfill(divCount, splitCount, divs) {
   if (divCount) bits.push(`${divCount} 笔股息`);
   if (splitCount) bits.push(`${splitCount} 笔红股/拆股/凭单`);
   // 2026-12-11：以前一次查 111 支股、Worker 只查得到前面几十支，剩下的静静没查，这里却说「已是最新」-> 78 笔股息没记到。查不到的一定要讲出来
-  const warn = !divs ? "" : (divs.pending ? ` · 💰 有 ${divs.pending} 笔漏记的股息等你确认（除息页 → 📥 查漏记的股息）` : "")
-    + (divs.mism ? ` · ⚠️ ${divs.mism} 笔已记的股息跟 Pick@Stock 不一样（除息页 → 📥 查漏记的股息）` : "")
+  const warn = !divs ? "" : (divs.pending ? ` · 💰 有 ${divs.pending} 笔漏记的股息等你确认（除息页 → 查漏记的股息）` : "")
+    + (divs.mism ? ` · ⚠️ ${divs.mism} 笔已记的股息跟 Pick@Stock 不一样（除息页 → 查漏记的股息）` : "")
     + (divs.failed && divs.failed.length ? ` · ⚠️ ${divs.failed.length} 支股查不到股息（${divs.failed.slice(0, 5).join("、")}${divs.failed.length > 5 ? "…" : ""}），下次开网页再试` : "");
   if (!bits.length) {
     setCloudStatus(`✓ 已是最新 · 这次没有自动补记的股息或红股${warn} · ${new Date().toLocaleTimeString()}`);
@@ -2006,7 +2091,7 @@ function reportAutoBackfill(divCount, splitCount, divs) {
   // 没勾自动同步的话，补出来的东西只存在这台电脑，下次从云端载入就没了 -> 必须讲清楚
   setCloudStatus(cloud.auto
     ? `${msg}${warn} · 正在存到云端…`
-    : `${msg}${warn} · ⚠️「自动同步」没勾，这些还没上云端！请按下面的「⬆️ 把本机存到云端」，否则会丢掉`);
+    : `${msg}${warn} · ⚠️「自动同步」没勾，这些还没上云端！请按下面的「把本机存到云端」，否则会丢掉`);
 }
 // quiet = 背景自动拉，不要一直闪「载入中」，也不要重跑补记（那些开页时跑过了）
 async function pullCloud(silent, quiet, manual) {
@@ -2651,7 +2736,7 @@ function renderAll() {
       <td class="num">${txCount[c.id] || 0}</td>
       <td style="white-space:nowrap"><button class="action small ghost" onclick="editClient('${c.id}')">编辑</button>
           <button class="action small ghost" onclick="openAddAccount('${c.id}')">＋ 加户口</button>
-          ${looksDuplicate(c) ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="startMerge('${c.id}')" title="他可能是既有客户重复注册 —— 并回他原本那一位">🔗 合并</button>` : ""}
+          ${looksDuplicate(c) ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="startMerge('${c.id}')" title="他可能是既有客户重复注册 —— 并回他原本那一位"><span class="ic i-merge" aria-hidden="true"></span> 合并</button>` : ""}
           <button class="action danger small" onclick="delClient('${c.id}')">删除</button></td></tr>`;
     // 他的户口一个一行，就在他名字底下（以前在总览另一张表、新的排最底，加了看不到）
     for (const a of accts) {
@@ -2680,7 +2765,7 @@ function renderAll() {
   if (suspects.length) {
     warnHtml += `<p style="margin:0;font-size:15px"><b>⚠️ 有 ${suspects.length} 位自助注册但一笔记录都没有</b> —— 很可能是既有客户重复注册（他原本那份在另一行，所以他登入看到一片空白）。</p>
       <p class="hint" style="margin:6px 0 0">${suspects.map(c => `<b>${c.name}</b>${c.phone ? `（${c.phone}）` : ""}`).join(" · ")}
-      <br>确认是重复的话，在他那一行按【🔗 合并】。真的是新客户就不用理。</p>`;
+      <br>确认是重复的话，在他那一行按【合并】。真的是新客户就不用理。</p>`;
   }
   if (orphans.length) {
     warnHtml += `<p style="margin:${suspects.length ? "12px" : "0"} 0 0;font-size:15px"><b>⚠️ 有 ${orphans.length} 位有交易、但 Gmail 和电话都空着</b> —— 他们自己去注册时系统认不出他们，就会变成上面那种情况。</p>
@@ -2730,7 +2815,7 @@ function renderAll() {
     const pr = db.prices[p.ticker];
     const mv = pr ? pr.price * p.qty : 0, u = pr ? mv - p.cost : 0;
     const code = (db.symbols[p.ticker] || "").replace(/\.KL$/i, "");
-    const xfer = canTransfer(p) ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openTransfer('${posKey(p)}')" title="搬到这位投资者的另一个户口">🔁 转仓</button>` : "";
+    const xfer = canTransfer(p) ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openTransfer('${posKey(p)}')" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : "";
     return `<tr><td style="padding-left:${indent}px"><b>${p.ticker}</b>${extra || ""}${xfer}</td><td class="hint">${code || "-"}</td>
       <td class="num">${p.qty.toLocaleString()}</td><td class="num">${(p.cost / p.qty).toFixed(4)}</td><td class="num">${fmtN(p.cost)}</td>
       <td class="num">${pr ? pr.price.toFixed(4) : "-"}</td><td class="num">${pr ? fmtN(mv) : "-"}</td>
@@ -2884,10 +2969,10 @@ function renderAll() {
       <td class="num">${r !== undefined ? `<span class="${pnlClass(r)}">${pnlFmt(r)}</span>` : "-"}</td>
       <td class="num">${plPct(r, costByTx[t.id])}</td>
       <td style="white-space:nowrap">${isTransfer(t)
-        ? (viewerRole === "client" ? "" : `<button class="action small ghost" onclick="openTransfer(null, '${pairOf(t)}')" title="转仓只能改日期、股数">✏️ 改转仓</button> <button class="action danger small" onclick="delTransfer('${pairOf(t)}')">删除</button>`)
+        ? (viewerRole === "client" ? "" : `<button class="action small ghost" onclick="openTransfer(null, '${pairOf(t)}')" title="转仓只能改日期、股数"><span class="ic i-pencil" aria-hidden="true"></span> 改转仓</button> <button class="action danger small" onclick="delTransfer('${pairOf(t)}')">删除</button>`)
         : `${t.type === "bonus"
-        ? `<button class="action small ghost" onclick="editBonusQty('${t.id}')" title="红股 / 凭单只能改股数">✏️ 改股数</button>`
-        : `<button class="action small ghost" onclick="editTx('${t.id}')">✏️ 编辑</button>`} <button class="action danger small" onclick="delTx('${t.id}')">删除</button>`}</td></tr>`;
+        ? `<button class="action small ghost" onclick="editBonusQty('${t.id}')" title="红股 / 凭单只能改股数"><span class="ic i-pencil" aria-hidden="true"></span> 改股数</button>`
+        : `<button class="action small ghost" onclick="editTx('${t.id}')"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button>`} <button class="action danger small" onclick="delTx('${t.id}')">删除</button>`}</td></tr>`;
   }
   tBody.innerHTML = tBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 
@@ -2910,7 +2995,7 @@ function renderAll() {
     if (d.date === today()) { divToday += d.total; todayRows.push(d); }
     vBodyHtml += `<tr><td>${d.date}</td><td>${clientLabel(c)}</td><td><span class="acct-tag">${acctLabel(accountById(d.accountId))}</span></td><td><b>${d.ticker}</b>${String(d.id).startsWith("adv") ? ` <span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">自动</span>` : ""}</td>
       <td class="num">${fmtN(d.perShare)}</td><td class="num">${d.qty.toLocaleString()}</td><td class="num gold">${fmtN(d.total)}</td>
-      <td><button class="action danger small" onclick="delDiv('${d.id}')">删除</button></td></tr>`;
+      <td><button class="action small ghost del-soft" onclick="delDiv('${d.id}')">删除</button></td></tr>`;
   }
   vBody.innerHTML = vBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 
@@ -3471,8 +3556,8 @@ function checkPerson(excludeId) {
   // 第二防线：email / 电话不能跟别的投资者重复
   const normPhone = v => { let d = String(v || "").replace(/[^0-9]/g, ""); if (d.startsWith("60") && d.length >= 11) d = "0" + d.slice(2); return d; };
   const others = db.clients.filter(c => c.id !== excludeId);
-  if (email && others.some(c => (c.email || "").toLowerCase() === email)) { invFail("c-email", `这个 Gmail 已经登记给别的投资者了：【${others.find(c => (c.email || "").toLowerCase() === email).name}】。同一个 Gmail 不能属于两位投资者。如果那是同一个人重复注册，请在下面那一行按【🔗 合并】。`); return null; }
-  if (phone && others.some(c => normPhone(c.phone) && normPhone(c.phone) === normPhone(phone))) { invFail("c-phone", `这个电话号码已经登记给别的投资者了：【${others.find(c => normPhone(c.phone) === normPhone(phone)).name}】。如果那是同一个人重复注册，请在下面那一行按【🔗 合并】。`); return null; }
+  if (email && others.some(c => (c.email || "").toLowerCase() === email)) { invFail("c-email", `这个 Gmail 已经登记给别的投资者了：【${others.find(c => (c.email || "").toLowerCase() === email).name}】。同一个 Gmail 不能属于两位投资者。如果那是同一个人重复注册，请在下面那一行按【合并】。`); return null; }
+  if (phone && others.some(c => normPhone(c.phone) && normPhone(c.phone) === normPhone(phone))) { invFail("c-phone", `这个电话号码已经登记给别的投资者了：【${others.find(c => normPhone(c.phone) === normPhone(phone)).name}】。如果那是同一个人重复注册，请在下面那一行按【合并】。`); return null; }
   return { code, name, email, phone };
 }
 function saveClientNow() {   // 改人
@@ -3720,7 +3805,7 @@ function editTx(id) {
   document.getElementById("t-stamp").value = t.stamp || 0;
   document.getElementById("t-clearing").value = t.clearing || 0;
   feeLock();
-  document.getElementById("t-form-title").textContent = `✏️ 修改交易：${t.date} ${t.ticker}`;
+  setTitle("t-form-title", "pencil", `修改交易：${t.date} ${t.ticker}`);
   document.getElementById("t-add-btn").textContent = "保存修改";
   document.getElementById("t-cancel-btn").style.display = "";
   clientMismatchCheck();
@@ -3878,7 +3963,7 @@ function renderTAccount(pos) {
       ? `结余 ${p.qty.toLocaleString()} 股 · 平均成本 ${(p.cost / p.qty).toFixed(4)}${p.realized ? ` · 已实现 ${pnlFmt(p.realized)}${pct}` : ""}`
       : `结余 0 股 ✓ 平仓`;
     html += `<div class="tacct-card">
-      <div class="tacct-head"><span style="font-weight:600;font-size:15px"><b>${ticker}</b> <span class="acct-tag">${acctLabel(acct)}</span>${showClient ? ` <span class="hint">${clientLabel(c)}</span>` : ""}${canTransfer(pos[k]) ? ` <button class="action small ghost" style="padding:1px 7px" onclick="openTransfer('${k}')" title="搬到这位投资者的另一个户口">🔁 转仓</button>` : ""}</span>${badge}</div>
+      <div class="tacct-head"><span style="font-weight:600;font-size:15px"><b>${ticker}</b> <span class="acct-tag">${acctLabel(acct)}</span>${showClient ? ` <span class="hint">${clientLabel(c)}</span>` : ""}${canTransfer(pos[k]) ? ` <button class="action small ghost" style="padding:1px 7px" onclick="openTransfer('${k}')" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : ""}</span>${badge}</div>
       <div class="tacct-cols">
         <div class="tacct-col"><div style="color:var(--green);font-weight:600;margin-bottom:5px">买入 Buy</div>${bRows || `<div style="color:var(--muted)">—</div>`}</div>
         <div class="tacct-col right"><div style="color:var(--red);font-weight:600;margin-bottom:5px">卖出 Sell</div>${sRows || `<div style="color:var(--muted)">—</div>`}</div>
@@ -4188,7 +4273,7 @@ function renderEntitlements(pos) {
   const body = document.getElementById("ent-body");
   if (!body) return;
   if (!db.ent || !db.ent.rows || !db.ent.rows.length) {
-    body.innerHTML = `<tr><td class="empty" colspan="8">还没有数据，按上面「🔄 刷新列表」</td></tr>`;
+    body.innerHTML = `<tr><td class="empty" colspan="8">还没有数据，按上面「刷新列表」</td></tr>`;
     return;
   }
   const holdings = Object.values(pos).filter(p => p.qty > 0);
@@ -4353,7 +4438,7 @@ function openDivReview() {
   const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const total = divPending.reduce((a, x) => a + x.total, 0), flagged = divPending.filter(x => x.manual).length;
   const hasPend = divPending.length > 0;   // 没有漏记、只有「不一样」的时候：只列那几笔，「记进去」那些不出现（V3-31）
-  document.getElementById("div-title").textContent = hasPend ? "💰 漏记的股息" : "⚠️ 已记的股息跟 Pick@Stock 不一样";
+  if (hasPend) setTitle("div-title", "hand-coins", "漏记的股息"); else document.getElementById("div-title").textContent = "⚠️ 已记的股息跟 Pick@Stock 不一样";
   for (const id of ["div-tools", "div-list", "div-dismiss-row", "div-ok"]) document.getElementById(id).style.display = hasPend ? "" : "none";
   document.getElementById("div-intro").innerHTML = (hasPend ? `Pick@Stock 查到 <b>${divPending.length} 笔</b>投资者应该收到、Ptracker 没记的股息，共 <b>RM ${fmtN(total)}</b>。打勾的会记进股息（日期 = 除息日，股数 = 除息前持有的）。` : "")
     + (flagged ? `<br><span class="gold">⚠️ 有 ${flagged} 笔你可能已经用「存入」记过，预设不打勾 —— 打勾会算两次。</span>` : "")
@@ -4715,7 +4800,7 @@ function applyRecheck() {
   }
   if (done) save();
   const msg = (done ? `✓ 已更新 ${done} 笔红股 / 股息` : "没有改动")
-    + (skipped ? ` · ⚠ ${skipped} 笔没改（资料刚被别处改过，或要跟没打勾的红股一起改），请再按「🔍 重查红股/股息股数」` : "");
+    + (skipped ? ` · ⚠ ${skipped} 笔没改（资料刚被别处改过，或要跟没打勾的红股一起改），请再按「重查红股/股息股数」` : "");
   document.getElementById("x-status").textContent = msg;
   const tp = document.getElementById("t-preview");
   if (tp) tp.textContent = msg;
@@ -4764,7 +4849,7 @@ function openTransfer(srcKey, pair) {
   if (inn) sel.value = inn.accountId;
   document.getElementById("xfer-date").value = out ? out.date : today();
   document.getElementById("xfer-qty").value = (out ? out.qty : (p ? p.qty : 0)).toLocaleString("en-US");
-  document.getElementById("xfer-title").textContent = pair ? "✏️ 改转仓（只能改日期、股数）" : "🔁 转仓";
+  if (pair) setTitle("xfer-title", "pencil", "改转仓（只能改日期、股数）"); else setTitle("xfer-title", "arrow-right-left", "转仓");
   document.getElementById("xfer-from").innerHTML = `<b>${clientLabel(clientById(src.clientId))}</b> · <b>${src.ticker}</b><br>从 <b>${acctLabel(accountById(src.accountId))}</b>`
     + (pair ? "" : (p && p.qty > 0 ? ` · 现在持有 ${p.qty.toLocaleString()} 股 · 平均成本 ${(p.cost / p.qty).toFixed(4)}` : ""));
   document.getElementById("xfer-ok").textContent = pair ? "保存修改" : "确定转仓";
@@ -4938,7 +5023,7 @@ function renderIPO() {
   };
   const section = (title, list) =>
     list.length ? `<div class="ipo-group-title">${title} <span class="when">${list.length} 家</span></div>` + list.map(card).join("") : "";
-  let html = section("📅 接下来 7 天上市", soon) + section("🔜 之后陆续上市", later) + section("📌 日期待定", tba);
+  let html = section('<span class="ic i-calendar-days" aria-hidden="true"></span> 接下来 7 天上市', soon) + section('<span class="ic i-calendar-clock" aria-hidden="true"></span> 之后陆续上市', later) + section('<span class="ic i-calendar" aria-hidden="true"></span> 日期待定', tba);
   box.innerHTML = html || `<div class="form-card"><p class="empty">目前没有即将上市的 ACE / Main IPO —— 这是正常的，有新公司排队就会自动出现。</p></div>`;
 }
 async function autoRefreshIPO() {
@@ -5034,7 +5119,7 @@ function editCashflow(id) {
   document.getElementById("cf-type").value = c.type === "withdraw" ? "withdraw" : "deposit";
   document.getElementById("cf-amount").value = Number(c.amount).toLocaleString("en-US", { maximumFractionDigits: 2 });
   document.getElementById("cf-note").value = c.note || "";
-  document.getElementById("cf-form-title").textContent = `✏️ 修改出入金：${c.date} ${c.type === "withdraw" ? "出金" : "入金"} ${CCY} ${fmtN(c.amount)}`;
+  setTitle("cf-form-title", "pencil", `修改出入金：${c.date} ${c.type === "withdraw" ? "出金" : "入金"} ${CCY} ${fmtN(c.amount)}`);
   document.getElementById("cf-add-btn").textContent = "保存修改";
   document.getElementById("cf-cancel-btn").style.display = "";
   clientMismatchCheck();
@@ -5109,7 +5194,7 @@ function renderCashflow(pos, realizedByTx) {
       <td class="num pos">${e.in ? fmtN(e.in) : ""}</td>
       <td class="num neg">${e.out ? fmtN(e.out) : ""}</td>
       <td class="num"><b>${fmtN(bal)}</b></td>
-      <td>${e.del ? `<button class="action small ghost" onclick="editCashflow('${e.del}')">✏️ 编辑</button> <button class="action danger small" onclick="delCashflow('${e.del}')">删除</button>` : ""}</td></tr>`;
+      <td>${e.del ? `<button class="action small ghost" onclick="editCashflow('${e.del}')"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button> <button class="action danger small" onclick="delCashflow('${e.del}')">删除</button>` : ""}</td></tr>`;
   }
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 }
@@ -5943,7 +6028,7 @@ function apexRender() {
       <td class="num">${fmtN(r.brokerage)}</td><td class="num">${r.acct && r.stamp != null ? fmtN(r.stamp) : "-"}</td><td class="num">${r.acct && r.clearing != null ? fmtN(r.clearing) : "-"}</td></tr>`;
   });
   document.getElementById("apex-body").innerHTML = html;
-  document.getElementById("apex-title").textContent = `📄 APEX 成交单 · ${S.date}`;
+  setTitle("apex-title", "file-text", `APEX 成交单 · ${S.date}`);
   const n = k => S.rows.filter(r => r.state === k).length;
   document.getElementById("apex-summary").innerHTML = `单据共 ${S.total} 笔，其中 <b>${S.rows.length} 笔是 Ptracker 的顾客</b>`
     + `（可导入 ${n("ok")}、已导入过 ${n("done")}、可能已手动记过 ${n("manual")}、这天已经手打过 ${n("hand")}、要配对股名 ${n("needname")}、持仓不够 ${n("short")}、费用对不上 ${n("fee")}`
@@ -6812,7 +6897,7 @@ function shotRender() {
   document.getElementById("shot-body").innerHTML = html;
   S.drawn = true;
   const client = clientById(acct.clientId);
-  document.getElementById("shot-title").textContent = `🖼️ 券商截图 · ${clientLabel(client)} · ${acctLabel(acct)}`;
+  setTitle("shot-title", "image-up", `券商截图 · ${clientLabel(client)} · ${acctLabel(acct)}`);
   const c = k => S.rows.filter(r => r.state === k).length;
   const rej = S.shots.filter(x => x.reject);
   document.getElementById("shot-summary").innerHTML = `读了 ${S.shots.length} 张截图${rej.length ? `（<b>${rej.length} 张整张不导入</b>，原因在下面）` : ""}，共 <b>${S.rows.length - S.dup} 笔交易</b>`
@@ -6976,6 +7061,12 @@ async function apexLogFlush() {
   }
 }
 
+// 标题 = 图示 + 字（V3-43）。字一定用 textContent：标题里有顾客名、户口名，不可以当成程式跑
+function setTitle(id, icon, text) {
+  const i = document.createElement("span"), t = document.createElement("span");
+  i.className = "ic i-" + icon; i.setAttribute("aria-hidden", "true"); t.textContent = text;
+  document.getElementById(id).replaceChildren(i, " ", t);
+}
 // ---------- Tabs & init ----------
 // 顶栏（V3-42）：窄画面的 ☰ 菜单，和现在在哪一页
 function tbMenu(on) {
@@ -6984,7 +7075,7 @@ function tbMenu(on) {
   btn.setAttribute("aria-expanded", on);
   btn.textContent = on ? "✕" : "☰";
 }
-function tbNow() { document.getElementById("tb-now").textContent = document.querySelector(".tab-btn.active").firstChild.textContent.trim(); }
+function tbNow() { const b = document.querySelector(".tab-btn.active"); document.getElementById("tb-now").replaceChildren(b.querySelector(".ic").cloneNode(), " ", b.querySelector(".tn").textContent); }
 tbNow();
 document.addEventListener("click", e => { if (!e.target.closest("#topbar")) tbMenu(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") tbMenu(false); });
