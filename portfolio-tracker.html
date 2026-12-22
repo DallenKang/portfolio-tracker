@@ -488,6 +488,7 @@
     .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .card { padding: 12px; }
     .card .value { font-size: clamp(15px, 4.4vw, 19px); overflow-wrap: anywhere; }
+    #tab-dashboard .card:last-child { grid-column: 1 / -1; }   /* 总览 7 格、两格一行：最後的总回报占一整行，不留半行空白 */
     .tacct-grid { grid-template-columns: minmax(0, 1fr); }
     .ic-modal { padding: calc(20px + env(safe-area-inset-top)) 10px calc(20px + env(safe-area-inset-bottom)); }
     .ss-panel.sheet { margin-top: env(safe-area-inset-top); }
@@ -681,7 +682,6 @@
     <div class="card"><div class="label">已实现盈亏 Realized P/(L)</div><div class="value" id="d-realized">-</div></div>
     <div class="card"><div class="label">累计股息 Dividends</div><div class="value gold" id="d-div-total">-</div></div>
     <div class="card"><div class="label">今天股息 Today</div><div class="value gold" id="d-div-today">-</div></div>
-    <div class="card"><div class="label">累计佣金 Brokerage</div><div class="value" id="d-brokerage">-</div></div>
     <div class="card"><div class="label">总回报 Total Return</div><div class="value" id="d-total-return">-</div></div>
   </div>
 
@@ -740,7 +740,7 @@
   <h2 class="section">各投资者摘要 Investor Summary</h2>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>投资者</th><th>户口</th><th class="num">持仓成本</th><th class="num">已实现 P/(L)</th><th class="num">股息</th><th class="num">Brokerage</th></tr></thead>
+      <thead><tr><th>投资者</th><th>户口</th><th class="num">持仓成本</th><th class="num">已实现 P/(L)</th><th class="num">股息</th></tr></thead>
       <tbody id="d-client-body"></tbody>
     </table>
   </div>
@@ -2947,8 +2947,6 @@ function renderAll() {
       + `${xin || xout ? ` · 🔁 转入 ${xin.toLocaleString()} · 转出 ${xout.toLocaleString()}` : ""} · 总卖 ${sq.toLocaleString()} · 净持仓 ${(bq + bonus + xin - sq - xout).toLocaleString()}`;
   }
   let tBodyHtml = txs.length ? "" : `<tr><td class="empty" colspan="15">没有交易记录</td></tr>`;
-  let totalBrokerage = 0;
-  for (const t of db.transactions) if (matchFilter(t.clientId, t.accountId) && matchStock(t.ticker)) totalBrokerage += t.brokerage || 0;
   for (const t of txs) {
     const c = clientById(t.clientId);
     const gross = t.qty * t.price;
@@ -3027,7 +3025,6 @@ function renderAll() {
   setPnlCard("d-realized", totalRealized);
   setCard("d-div-total", fmt(divTotal));
   setCard("d-div-today", fmt(divToday));
-  setCard("d-brokerage", fmt(totalBrokerage));
   setPnlCard("d-total-return", (anyPriced ? totalUnrealized : 0) + totalRealized + divTotal);
   // 总览页比持仓表更危险：7 支里 6 支有价时，卡片照常显示，一点都看不出少算了一支。
   // 所以缺价一定要在这里明讲，连总回报也少算。
@@ -3045,16 +3042,15 @@ function renderAll() {
 
   // 各投资者摘要
   const dcBody = document.getElementById("d-client-body");
-  let dcBodyHtml = db.clients.length ? "" : `<tr><td class="empty" colspan="6">还没有投资者</td></tr>`;
+  let dcBodyHtml = db.clients.length ? "" : `<tr><td class="empty" colspan="5">还没有投资者</td></tr>`;
   for (const c of clientsSorted()) {
     if (!matchFilter(c.id)) continue;
-    let cost = 0, realized = 0, divs = 0, brk = 0;
+    let cost = 0, realized = 0, divs = 0;
     for (const p of Object.values(pos)) if (p.clientId === c.id) { cost += p.cost; realized += p.realized; }
     for (const d of db.dividends) if (d.clientId === c.id) divs += d.total;
-    for (const t of db.transactions) if (t.clientId === c.id) brk += t.brokerage || 0;
     dcBodyHtml += `<tr><td><b>${clientLabel(c)}</b></td><td>${accountsForClient(c.id).map(acctShort).join(" / ") || "-"}</td>
       <td class="num">${fmtN(cost)}</td><td class="num"><span class="${pnlClass(realized)}">${pnlFmt(realized)}</span></td>
-      <td class="num gold">${fmtN(divs)}</td><td class="num">${fmtN(brk)}</td></tr>`;
+      <td class="num gold">${fmtN(divs)}</td></tr>`;
   }
   dcBody.innerHTML = dcBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 
@@ -7205,7 +7201,7 @@ initTableSort();
 const CARD_AT = {
   "t-body": { 2: "hd", 3: "hd2", 0: "sub", 1: "sub2", 5: "more", 7: "more", 8: "more", 9: "more", 10: "more", 14: "more" },
   "c-body": { 0: "sub", 1: "hd", 2: "wide more", 3: "more", 4: "more", 5: "more", 6: "more" },
-  "d-client-body": { 0: "hd", 1: "wide more", 2: "more", 3: "more", 4: "more", 5: "more" },
+  "d-client-body": { 0: "hd", 1: "wide more", 2: "more", 3: "more", 4: "more" },
   "d-today-body": { 1: "hd", 4: "hd2", 0: "wide" },
   "h-body": { 0: "hd", 1: "hd2" },
   "v-body": { 3: "hd", 6: "hd2", 0: "sub", 1: "sub2", 2: "wide" },
