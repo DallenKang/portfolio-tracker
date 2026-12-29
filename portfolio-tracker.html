@@ -281,6 +281,12 @@
   .gsi-fail p { margin: 0 0 8px; }
   /* 存好了：短暂显示一下（V3-07 B） */
   #sync-ok { background: rgba(46,204,113,.14); border: 1px solid var(--green); color: var(--text); padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
+  .more-row { text-align: center; margin: 12px 0; }
+  .name-link { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+  .name-link:hover, .name-link:focus-visible { color: var(--blue); text-decoration: underline; }
+  @keyframes rowflash { from { background: rgba(241,196,15,.28); } to { background: transparent; } }
+  tr.flash-row > td { animation: rowflash 2.4s ease-out; }
+  #store-warn { border: 1px solid var(--gold); color: var(--text); padding: 8px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 14px; }
   /* 云端失败纪录（V3-07 C） */
   .cloudlog { font-size: 12.5px; margin-top: 10px; }
   .cloudlog summary { cursor: pointer; color: var(--muted); }
@@ -630,6 +636,7 @@
   <button class="action small" id="sync-warn-btn" style="margin-left:8px" onclick="retrySyncWarn()">立即重试</button>
 </div>
 <div id="sync-ok" style="display:none"></div>
+<div id="store-warn" style="display:none"></div>
 
 <!-- 登入 / 注册页（未登入时显示） -->
 <div id="auth-screen" style="display:none; max-width:460px; margin:6vh auto;">
@@ -957,6 +964,7 @@
       <tbody id="t-body"></tbody>
     </table>
   </div>
+  <div id="t-more" class="more-row" style="display:none"></div>
   <div id="tacct-view" class="tacct-grid" style="display:none"></div>
 </div>
 
@@ -974,6 +982,7 @@
       <div class="field"><label>总额 Total</label><input type="number" step="any" id="v-total"></div>
       <button class="action success" onclick="addDividend()">记录</button>
     </div>
+    <p class="net-preview" id="v-said" style="display:none"></p>
     <p class="hint">选投资者和股票后自动填入该投资者的持仓股数，输入 DPS 直接算出拿到多少钱。</p>
   </div>
   <p class="net-preview" id="div-summary" style="display:none"></p>
@@ -999,6 +1008,7 @@
       <button class="action success" id="cf-add-btn" onclick="addCashflow()">记录</button>
       <button class="action ghost" id="cf-cancel-btn" style="display:none" onclick="cancelEditCf()">取消</button>
     </div>
+    <p class="net-preview" id="cf-said" style="display:none"></p>
     <p class="hint">⚠️ 上方的「股票 Counter」筛选对这一页不生效 —— 出入金跟个别股票无关，只算一支股票的话余额会是假的。<br>
     只需手动记「入金」和「出金」。买卖、股息会自动算进账本（不用重复输入）。买卖盈亏、户口总值会一起显示。</p>
   </div>
@@ -1007,15 +1017,17 @@
     <div class="card"><div class="label">总入金 Deposits</div><div class="value" id="cf-dep">-</div></div>
     <div class="card"><div class="label">总出金 Withdrawals</div><div class="value" id="cf-wd">-</div></div>
     <div class="card"><div class="label">转入股票 Transfers in</div><div class="value" id="cf-xin">-</div></div>
+    <div class="card"><div class="label">转出股票 Transfers out</div><div class="value" id="cf-xout">-</div></div>
     <div class="card"><div class="label">已实现盈亏 Realized P/(L)</div><div class="value" id="cf-realised">-</div></div>
     <div class="card"><div class="label">股息 Dividends</div><div class="value gold" id="cf-div">-</div></div>
     <div class="card"><div class="label">现金余额 Cash Balance</div><div class="value" id="cf-cash">-</div></div>
     <div class="card"><div class="label">市值 Market Value</div><div class="value" id="cf-mv">-</div></div>
     <div class="card"><div class="label">户口总值 Account Equity</div><div class="value" id="cf-equity">-</div></div>
-    <div class="card"><div class="label">真正赚亏 True P/L（总值−净入金−转入）</div><div class="value" id="cf-true">-</div></div>
+    <div class="card"><div class="label" id="cf-true-label">真正赚亏 True P/L（总值−净入金−转入＋转出）</div><div class="value" id="cf-true">-</div></div>
   </div>
 
   <h2 class="section">账本 Passbook <span class="hint" id="cf-ledger-hint" style="font-weight:400"></span></h2>
+  <div id="cf-more" class="more-row" style="display:none"></div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>日期</th><th>项目</th><th class="num">入 (+)</th><th class="num">出 (−)</th><th class="num">余额 Balance</th><th></th></tr></thead>
@@ -1258,7 +1270,7 @@
 </div>
 
 <script>
-const STORE_KEY = "portfolio-tracker-v1";
+const STORE_KEY = "portfolio-tracker-v1", BASE_KEY = "cloud-base-v1";   // 旧版的两份完整副本：只用来升级一次（V3-46），之後会清掉
 const CCY = "RM";
 // 放上网（GitHub Pages）时，数据改由 Cloudflare Worker 帮忙抓；本地开则用 server.py
 const WORKER_URL = "https://portfolioworker.innercircleptracker.workers.dev"; // Cloudflare Worker（云端抓数据）
@@ -1270,13 +1282,244 @@ const SHEET_URL = "https://script.google.com/macros/s/AKfycbx-DcxLMfWQdrLWYFkqAb
 const GOOGLE_CLIENT_ID = "364911121422-l4gnggq2qghqchic99dvt8cl2m8rh33s.apps.googleusercontent.com";
 const DEFAULT_SETTINGS = { clearingRate: 0.03, clearingCap: 1000, stampPer1000: 1.00, stampCap: 1000 };
 
-// ---------- Storage & migration ----------
-function load() {
-  let d;
-  try { d = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
-  if (!d || !Array.isArray(d.transactions)) {
-    return { version: 2, clients: [], staff: [], accounts: [], settings: { ...DEFAULT_SETTINGS }, transactions: [], dividends: [], cashflows: [], prices: {}, symbols: {}, exdiv: null };
+// ---------- 浏览器里的副本（V3-46）----------
+// 以前存两份完整的（现在的 + 上次跟云端对齐的）。放完旧买卖会超过 iPhone 的上限：登入卡住、记不进东西。
+// 现在：
+//   COPY_KEY = 上次跟云端对齐的整份（重复的字只写一次，小很多）；EDIT_KEY = 跟它比，这台电脑多了 / 改了 / 删了哪几笔。
+//   画面上的资料 = 前者 + 後者。
+// 记一笔只写 EDIT_KEY 一个地方；存上云端之後，先写 COPY_KEY、再重写 EDIT_KEY。中间断掉，最坏是同一笔再套一次，不会不见。
+// 键名跟旧版不一样：还开着旧版的分页就像另一台装置，读不到这里的东西，也不会把错的推上去。
+const COPY_KEY = "pt3-cloud", EDIT_KEY = "pt3-edits", SINCE_KEY = "pt3-since";
+const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const ROW_TABS = ["clients", "accounts", "transactions", "dividends", "cashflows", "snapshots", "staff"];
+const SYNC_MAPS = ["settings", "symbols", "prices"];
+const SNAP_KEEP_DAYS = 14;        // 浏览器只留最近两个星期的每日快照（画面用不到旧的）；云端一笔不少
+const syncKey = (tab, r) => tab === "staff" ? String(r.email || "").toLowerCase() : r.id;
+const cloneJ = x => JSON.parse(JSON.stringify(x));
+let cloudBase = null;             // 上次跟云端对齐的整份；null = 还没跟云端对过
+let copyBy = null;                // 这份资料是谁的（Gmail）
+let leftover = null;              // 整份读不到、但上次还有没送的改动 -> 等云端载入再补
+let bulkOk = false;               // 他自己按了「清空全部数据」/ 导入 JSON -> 准一次删很多
+let seenEdit = null;              // EDIT_KEY 里我最後看过 / 写过的样子（不一样 = 别的分页刚改过）
+let usedEdit = null, ackEdit = null;   // 画面上的资料 = cloudBase + usedEdit；ackEdit = 上一次跟别的分页对齐时的 usedEdit（之後只有我自己写过）
+let editNo = 0;                   // 我写过第几次。EDIT_KEY 的 n = 这一份里包含每个分页写到第几次
+let storeState = "";              // "" 正常 / "copy" 整份放不下 / "none" 什么都放不下
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+// 旧版的两份：先清「对齐那份」，再清另一份。倒过来的话，还开着的旧分页会以为全部资料被删掉了
+function dropOldCopies() { localStorage.removeItem(BASE_KEY); localStorage.removeItem(STORE_KEY); }
+function putStore(k, v) {
+  if (lsSet(k, v)) return true;
+  if (localStorage.getItem(STORE_KEY) === null && localStorage.getItem(BASE_KEY) === null) return false;
+  dropOldCopies();
+  return lsSet(k, v);
+}
+// 一张表 -> 一栏一栏放，重复的值只写一次（没有这一栏、null、空字是三种不同的东西，都分得出）
+function packRows(rows) {
+  rows = rows.filter(Boolean);
+  const n = rows.length, cols = {}, c = {};
+  rows.forEach((r, i) => { for (const k of Object.keys(r)) if (r[k] !== undefined) (cols[k] || (cols[k] = new Array(n)))[i] = r[k]; });
+  for (const k of Object.keys(cols)) {
+    const a = cols[k], seen = new Map(), d = [], x = new Array(n);
+    for (let i = 0; i < n; i++) {
+      if (!(i in a)) { x[i] = -1; continue; }
+      const v = a[i], key = typeof v === "string" ? "s" + v : JSON.stringify(v);
+      let at = seen.get(key);
+      if (at === undefined) { at = d.length; seen.set(key, at); d.push(v); }
+      x[i] = at;
+    }
+    c[k] = d.length === n ? { d } : { d, x };
   }
+  return { n, c };
+}
+function unpackRows(p) {
+  const out = Array.from({ length: p.n }, () => ({}));
+  for (const k of Object.keys(p.c)) {
+    const { d, x } = p.c[k];
+    if ((x || d).length !== p.n) throw new Error("bad copy");
+    for (let i = 0; i < p.n; i++) {
+      const at = x ? x[i] : i;
+      if (at < 0) continue;
+      if (!(at < d.length)) throw new Error("bad copy");
+      out[i][k] = d[at] && typeof d[at] === "object" ? cloneJ(d[at]) : d[at];
+    }
+  }
+  return out;
+}
+function packCopy(b) {
+  const t = {}, m = {};
+  for (const tab of ROW_TABS) t[tab] = packRows(b[tab] || []);
+  for (const k of SYNC_MAPS) m[k] = b[k] || {};
+  return JSON.stringify({ v: 3, s: b.s, by: b.by, cut: b.cut, m, t });
+}
+const copyStamp = raw => (/^\{"v":3,"s":"([^"]+)"/.exec(String(raw).slice(0, 80)) || [])[1] || null;
+function unpackCopy(raw) {   // 读不懂 -> null（= 还没载入），绝对不可以当成「没有资料」
+  try {
+    const p = JSON.parse(raw);
+    if (p.v !== 3 || !p.s) return null;
+    const b = { s: p.s, by: p.by || null, cut: p.cut || "" };
+    for (const tab of ROW_TABS) b[tab] = unpackRows(p.t[tab]);
+    for (const k of SYNC_MAPS) { if (!p.m[k] || typeof p.m[k] !== "object") return null; b[k] = p.m[k]; }
+    return b;
+  } catch (e) { return null; }
+}
+const sameFlat = (a, b) => {
+  for (const k of Object.keys(a)) if (a[k] !== b[k] && JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+  for (const k of Object.keys(b)) if (b[k] !== undefined && a[k] === undefined) return false;
+  return true;
+};
+// base -> cur 差在哪里：put = [新的样子, 原本的样子]（新增的没有原本），del = 删掉的那几笔原本的样子
+function diffData(base, cur) {
+  const t = {}, m = {}, b0 = base || {};
+  for (const tab of ROW_TABS) {
+    const b = new Map(), c = new Map(), put = [], del = [];
+    for (const r of b0[tab] || []) if (r && syncKey(tab, r)) b.set(syncKey(tab, r), r);
+    for (const r of cur[tab] || []) if (r && syncKey(tab, r)) c.set(syncKey(tab, r), r);
+    for (const [k, r] of c) { const old = b.get(k); if (!old) put.push([r]); else if (!sameFlat(old, r)) put.push([r, old]); }
+    for (const [k, old] of b) if (!c.has(k)) del.push(old);
+    if (put.length || del.length) t[tab] = { put, del };
+  }
+  for (const k of SYNC_MAPS) {
+    const b = b0[k] || {}, c = cur[k] || {}, put = {}, del = {};
+    for (const x of Object.keys(c)) if (!(x in b)) put[x] = [c[x]]; else if (JSON.stringify(b[x]) !== JSON.stringify(c[x])) put[x] = [c[x], b[x]];
+    for (const x of Object.keys(b)) if (!(x in c)) del[x] = b[x];
+    if (Object.keys(put).length || Object.keys(del).length) m[k] = { put, del };
+  }
+  return { t, m };
+}
+// 把改动套在一份资料上，回传新的一份（原本那份不动，两份不共用同一笔）
+function patchData(base, e) {
+  const out = {}, t = (e && e.t) || {}, m = (e && e.m) || {};
+  for (const tab of ROW_TABS) {
+    let rows = ((base && base[tab]) || []).map(r => tab === "staff" ? cloneJ(r) : { ...r });
+    if (t[tab]) {
+      const put = new Map(t[tab].put.map(([r]) => [syncKey(tab, r), r])), del = new Set(t[tab].del.map(r => syncKey(tab, r))), used = new Set();
+      rows = rows.filter(r => !del.has(syncKey(tab, r))).map(r => { const k = syncKey(tab, r); if (!put.has(k)) return r; used.add(k); return cloneJ(put.get(k)); });
+      for (const [k, r] of put) if (!used.has(k)) rows.push(cloneJ(r));
+    }
+    out[tab] = rows;
+  }
+  for (const k of SYNC_MAPS) {
+    const o = cloneJ((base && base[k]) || {});
+    if (m[k]) { for (const x of Object.keys(m[k].del)) delete o[x]; for (const x of Object.keys(m[k].put)) o[x] = cloneJ(m[k].put[x][0]); }
+    out[k] = o;
+  }
+  return out;
+}
+const hasRowEdits = d => Object.keys(d.t).length > 0;
+const DEL_MAX_CLIENTS = 3, DEL_MAX_ROWS = 200;   // 一次要删超过这么多、又不是他自己按清空 / 导入 -> 一定有问题，不送
+const editsTooBig = d => (d.t.clients ? d.t.clients.del.length : 0) > DEL_MAX_CLIENTS
+  || Object.keys(d.t).reduce((n, tab) => n + d.t[tab].del.length, 0) > DEL_MAX_ROWS;
+function readEdits(raw) {
+  try { const e = JSON.parse(raw); return e && e.v === 3 && e.t && e.m ? e : null; } catch (x) { return null; }
+}
+// 读浏览器里的两份。回传 undefined = 从来没存过；db = null -> 读不懂或不见了，要等云端的
+function readCopies() {
+  const rawC = localStorage.getItem(COPY_KEY), rawE = localStorage.getItem(EDIT_KEY);
+  if (rawC === null && rawE === null) return undefined;
+  const base = rawC === null ? null : cloudBase && copyStamp(rawC) === cloudBase.s ? cloudBase : unpackCopy(rawC);
+  let e = rawE === null ? null : readEdits(rawE);
+  if (base) { if (e && (e.of === null || (e.by || null) !== base.by)) e = null; }            // 没对过云端时留下的、别人的 -> 不能套上去
+  else if (!(e && e.of === null)) {                                                            // 整份不见了 / 读不懂
+    if (!(cloudBase && e && e.of === cloudBase.s)) return { base: null, db: null, e, rawE };
+    return { base: cloudBase, db: { version: 2, ...((e && e.x) || {}), ...patchData(cloudBase, e) }, e, rawE };   // 只是放不下：用这个分页手上那份
+  }
+  return { base, db: { version: 2, ...((e && e.x) || {}), ...patchData(base, e) }, e, rawE };
+}
+function storeNote() {
+  const el = document.getElementById("store-warn"); if (!el) return;
+  el.style.display = storeState ? "" : "none";
+  el.textContent = storeState === "none" ? "这台装置的浏览器空间满了。照样可以看、可以记，记完请等「已存到云端」出现才关网页。"
+    : "这台装置的浏览器放不下整份资料。照样可以看、可以记、会存上云端，只是下次开网页要多等几秒。";
+}
+function storeEdits() {
+  if (leftover && !cloudBase) return;   // 上次还有没送的改动在里面，云端还没载入 -> 别盖掉
+  const x = {}; for (const k of Object.keys(db)) if (!ROW_TABS.includes(k) && !SYNC_MAPS.includes(k)) x[k] = db[k];   // 除息、IPO 这些列表
+  const n = { ...((readEdits(seenEdit) || {}).n || {}) }; delete n[TAB_ID];
+  for (const k of Object.keys(n).slice(0, -19)) delete n[k];   // 只记最近 20 个分页
+  n[TAB_ID] = ++editNo;
+  const e = { v: 3, n, w: TAB_ID, by: cloudBase ? cloudBase.by : copyBy, of: cloudBase ? cloudBase.s : null, ok: bulkOk ? 1 : 0, ...diffData(cloudBase, db), x };
+  let raw = JSON.stringify(e), ok = putStore(EDIT_KEY, raw);
+  if (!ok && cloudBase) {   // 放不下：改动比整份要紧（整份可以再向云端拿）
+    localStorage.removeItem(COPY_KEY);
+    ok = lsSet(EDIT_KEY, raw) || lsSet(EDIT_KEY, raw = JSON.stringify({ ...e, x: {} }));
+  }
+  if (ok) seenEdit = usedEdit = raw;
+  storeState = !ok ? "none" : cloudBase && localStorage.getItem(COPY_KEY) === null ? "copy" : "";
+  storeNote();
+}
+// 没送的改动，一台电脑只有一份，每个分页都写它。写之前先把别的分页刚写的并进来，再套上我自己刚改的 ——
+// 不然後写的会盖掉先写的：刚记的不见，或刚删的又跑回来（V3-46 两个分页随机测试抓到）。回传 true = 我有改动还不在那一份里
+function mergeOthers() {
+  const rawE = localStorage.getItem(EDIT_KEY), c = copyNow();
+  if (rawE === seenEdit && (!c || !cloudBase || c === cloudBase.s)) return false;
+  const e = readEdits(rawE), ok = bulkOk;
+  if (googleEmail && cloudBase && e && (e.by || null) !== cloudBase.by) return false;   // 那个分页是另一个人登入的 -> 各管各的
+  let mine = null;
+  if (cloudBase && c) {
+    // 他写的时候还没看到我最後写的那份（刚好同时）-> 从上一次对齐之後，我改过的全部再套一次
+    const missed = editNo && e && e.n && !(e.n[TAB_ID] >= editNo);
+    mine = diffData(normalizeDb({ version: 2, ...patchData(cloudBase, readEdits(missed ? ackEdit : usedEdit)) }), db);
+  }
+  reloadFromStorage();
+  if (!mine || !changed(mine)) return false;
+  Object.assign(db, patchData(db, mine)); bulkOk = bulkOk || ok;
+  return true;
+}
+function takeOthers() {
+  if (!mergeOthers()) return;
+  storeEdits(); renderAll();
+  if (autoPush() && unsent()) schedulePush();
+}
+function storeCopy() {
+  if (cloudBase && !putStore(COPY_KEY, packCopy(cloudBase))) localStorage.removeItem(COPY_KEY);   // 放不下就不要留着旧的那份
+}
+const snapCut = () => new Date(Date.now() + 8 * 3600e3 - SNAP_KEEP_DAYS * 864e5).toISOString().slice(0, 10);
+// 从云端拿到的（或旧版那份）-> 对齐用的那份。套预设设定，跟 db 一样，预设值才不会每次都被当成改动
+function baseFrom(d, by, cut) {
+  const b = { s: uid(), by: by || null, cut };
+  for (const tab of ROW_TABS) b[tab] = cloneJ(d[tab] || []);
+  b.snapshots = b.snapshots.filter(r => String(r.date || "") >= cut);
+  b.settings = { ...DEFAULT_SETTINGS, ...cloneJ(d.settings || {}) }; b.symbols = cloneJ(d.symbols || {}); b.prices = cloneJ(d.prices || {});
+  return b;
+}
+// 旧版的本机资料升级一次。写好、读回来核对过一样，才算数；旧的两份留三天再清（万一要退回旧版）
+let upgraded = false;
+function upgradeOld() {
+  let d = null, b = null;
+  try { d = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+  if (!d || !Array.isArray(d.transactions)) return emptyDb();
+  try { b = JSON.parse(localStorage.getItem(BASE_KEY)); } catch (e) {}
+  d = normalizeDb(d);
+  copyBy = localStorage.getItem("cache-owner") || null;
+  if (b && Array.isArray(b.transactions)) {
+    const cut = snapCut();
+    cloudBase = baseFrom(b, copyBy, cut);
+    d.snapshots = d.snapshots.filter(r => String(r.date || "") >= cut);   // 两份用同一个日期去掉，才不会被当成删除
+  }
+  upgraded = true;
+  return d;
+}
+function finishUpgrade() {
+  storeCopy(); storeEdits();
+  const mem = cloudBase; cloudBase = null;
+  const s = readCopies(); cloudBase = mem;
+  const same = s && s.db && !!s.base === !!mem && (!mem || !changed(diffData(mem, s.base))) && !changed(diffData(db, s.db));
+  if (same) lsSet(SINCE_KEY, String(Date.now()));
+  else if (!storeState) { localStorage.removeItem(COPY_KEY); localStorage.removeItem(EDIT_KEY); storeState = "none"; }   // 对不上就不用，等云端载入再写
+}
+const changed = d => hasRowEdits(d) || Object.keys(d.m).length > 0;
+
+// ---------- Storage & migration ----------
+const emptyDb = () => ({ version: 2, clients: [], staff: [], accounts: [], settings: { ...DEFAULT_SETTINGS }, transactions: [], dividends: [], cashflows: [], snapshots: [], prices: {}, symbols: {}, exdiv: null, ipo: null, ent: null });
+function load() {
+  const s = readCopies();
+  if (s === undefined) return upgradeOld();
+  seenEdit = s.rawE; usedEdit = ackEdit = s.e ? s.rawE : null;
+  if (!s.db) { leftover = s.e; return emptyDb(); }   // 读不懂 ≠ 没有资料：当成还没载入，等云端的
+  cloudBase = s.base; copyBy = s.base ? s.base.by : s.e.by || null; bulkOk = !!(s.e && s.e.ok);
+  return normalizeDb(s.db);
+}
+function normalizeDb(d) {
   if (d.version !== 2) {
     // 旧版数据：建一个默认投资者，旧的 fees 全部当 brokerage
     const def = { id: uid(), name: "Default", account: "Cash", brokerageRate: 0.18, minBrokerage: 8 };
@@ -1291,8 +1534,10 @@ function load() {
       dividends: (d.dividends || []).map(v => ({ ...v, clientId: def.id })),
       prices: d.prices || {}
     };
-    localStorage.setItem(STORE_KEY, JSON.stringify(d));
   }
+  if (!d.accounts) d.accounts = [];
+  if (!d.dividends) d.dividends = [];
+  if (!d.prices) d.prices = {};
   if (!d.settings) d.settings = { ...DEFAULT_SETTINGS };
   if (!d.staff) d.staff = [];       // 员工名单 [{id,email,name,role,clients}]，只有 super 拿得到
   if (!d.symbols) d.symbols = {};   // counter -> Yahoo 代码 (如 MAYBANK -> 1155.KL)
@@ -1313,11 +1558,17 @@ function load() {
 }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 let db = load();
+if (upgraded) finishUpgrade();
+else if (localStorage.getItem(BASE_KEY) !== null || localStorage.getItem(STORE_KEY) !== null) {
+  const t = Number(localStorage.getItem(SINCE_KEY)) || 0;
+  if (t && Date.now() - t > 3 * 864e5) dropOldCopies();
+}
 function save() {
   // ⚠️ 秒开那几秒（画面是这台电脑上次的资料，云端最新的还没回来）不准存：
   //    存了会把这台电脑的旧整份推回云端，别台装置在那之後记的交易、快照会被洗掉（10/19 与 auditor 核对过）。
   if (fastShown) { blockEarlySave(); return; }
-  localStorage.setItem(STORE_KEY, JSON.stringify(db)); renderAll();
+  editSeq++;
+  mergeOthers(); storeEdits(); renderAll();
   if (viewerRole === "client" || cloud.auto) schedulePush(); // 投资者一律自动同步
 }
 // 背景自动抓回来的列表（除息 / 红股 / IPO）存档用：秒开那几秒不能存 —— save() 会退回资料、跳「刚才这一笔还没有记下来」，
@@ -1325,7 +1576,8 @@ function save() {
 function saveCache() { if (fastShown) renderAll(); else save(); }
 function blockEarlySave() {
   // 把刚才那一笔退回去：本机存的还是改之前的样子
-  try { const d = JSON.parse(localStorage.getItem(STORE_KEY)); if (d && Array.isArray(d.transactions)) db = d; } catch (e) {}
+  const s = readCopies(); bulkOk = false;
+  if (s && s.db) db = normalizeDb(s.db);
   renderAll();
   alert("正在跟云端同步最新资料（通常几秒钟）。\n刚才这一笔还没有记下来。请等上方蓝色的「正在同步」横幅消失後再记一次；如果上方是红色横幅，先按里面的「立即重试」。");
 }
@@ -1333,6 +1585,7 @@ function blockEarlySave() {
 // ---------- Google Sheet 云端同步（Gmail 登入认证）----------
 const CLOUD_KEY = "portfolio-cloud-config";
 let cloud = (() => { try { return JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}; } catch (e) { return {}; } })();
+if (cloud.auto === undefined) cloud.auto = true;   // 没设过 = 开着：不然新电脑、新手机记的不会存上云端，背景一拉就不见（V3-46）
 let googleIdToken = null, googleEmail = null;
 let pushTimer = null;
 
@@ -1378,11 +1631,11 @@ async function retrySyncWarn() {
   finally { btn.disabled = false; btn.textContent = "立即重试"; }
   if (lastCloudOkAt > before) flashSyncOk(wasLoad ? "✓ 已从云端载入最新资料" : "✓ 已存到云端");
 }
-function flashSyncOk(text) {
+function flashSyncOk(text, ms) {
   const w = document.getElementById("sync-warn"); if (w) w.style.display = "none";
   const ok = document.getElementById("sync-ok"); if (!ok) return;
   ok.textContent = text; ok.style.display = "";
-  clearTimeout(flashSyncOk.t); flashSyncOk.t = setTimeout(() => { ok.style.display = "none"; }, 4000);
+  clearTimeout(flashSyncOk.t); flashSyncOk.t = setTimeout(() => { ok.style.display = "none"; }, ms || 4000);
 }
 function parseJwt(t) { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (e) { return {}; } }
 // Google 的登入凭证大约 1 小时就过期。过期後每次存云端都会失败，
@@ -1469,7 +1722,7 @@ let viewerRole = localStorage.getItem("viewer-role") || "owner";
 let isSuper = localStorage.getItem("is-super") === "1";
 function setSuper(v) {
   isSuper = !!v;
-  localStorage.setItem("is-super", isSuper ? "1" : "0");
+  lsSet("is-super", isSuper ? "1" : "0");
   document.body.classList.toggle("not-super", !isSuper);
 }
 function applyClientModeUI() {
@@ -1482,12 +1735,12 @@ function applyClientModeUI() {
 }
 function enterClientMode() {
   viewerRole = "client";
-  localStorage.setItem("viewer-role", "client");
+  lsSet("viewer-role", "client");
   applyClientModeUI();
 }
 function exitClientMode() {
   viewerRole = "owner";
-  localStorage.setItem("viewer-role", "owner");
+  lsSet("viewer-role", "owner");
   document.body.classList.remove("client-mode");
 }
 
@@ -1541,15 +1794,14 @@ function authIdle() {
 // --- 秒开：本机已经有「同一个人」上次的资料，就先把画面开出来，云端回来再换 ---
 // Apps Script 一趟要 3~5 秒，让人盯着转圈太久（有投资者反映过）。
 // 只在 Gmail 对得上时才这样做 —— 换一个人登入同一台机器，绝不能先看到上一个人的资料。
-const CACHE_OWNER_KEY = "cache-owner";
+const CACHE_OWNER_KEY = "cache-owner";   // 只拿来提示 Google 优先选哪个帐号；「这份资料是谁的」写在副本里面（copyBy）
 let fastShown = false; // 这次登入有没有走「先开画面」那条路
 function markCacheOwner(email) {
-  if (email) localStorage.setItem(CACHE_OWNER_KEY, String(email).toLowerCase());
+  if (email) lsSet(CACHE_OWNER_KEY, String(email).toLowerCase());
 }
 function canFastShow(email) {
-  const owner = localStorage.getItem(CACHE_OWNER_KEY);
-  if (!owner || !email) return false;
-  if (owner !== String(email).toLowerCase()) return false;
+  if (!copyBy || !email) return false;
+  if (copyBy !== String(email).toLowerCase()) return false;
   return db.clients.length > 0 || db.transactions.length > 0; // 空的就没什么好先显示
 }
 function syncBanner(on) {
@@ -1596,6 +1848,14 @@ async function onGoogleCredential(resp) {
   document.getElementById("cloud-signin-hint").textContent = "已登入：" + googleEmail;
   document.getElementById("gsi-signout").style.display = "";
   if (authMode === "register") { await registerClient(); return; } // 走注册流程
+  // 用到一半重新登入、同一个人、还有东西没存完 -> 只换凭证，把没存的存上去，稍後再拿一次。重新载入的话会盖掉它，也会挡着他不能记（V3-46）
+  if (!pendingRetry && !fastShown && cloudLoadedOnce && cloudBase && cloudBase.by === googleEmail.toLowerCase() && (pushing || owesPush() || (autoPush() && unsent()))) {
+    hideReloginNeeded(); oneTapBlocked = false; hideAuthScreen();
+    setCloudStatus("✓ 已重新登入");
+    if (!pushing && autoPush()) schedulePush();
+    setTimeout(pullSoon, 3000);
+    return;
+  }
   // 之前有资料因为凭证过期没存上去 -> 现在凭证是新的，立刻补存，别让它掉了
   if (pendingRetry) {
     pendingRetry = false;
@@ -1674,12 +1934,12 @@ function saveCloudConfig() {
   const url = document.getElementById("cloud-url").value.trim();
   const token = document.getElementById("cloud-token").value.trim();
   cloud = { url: url || "", token: token || "", auto: cloud.auto || false };
-  localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud));
+  lsSet(CLOUD_KEY, JSON.stringify(cloud));
   setCloudStatus("✓ 已保存进阶设置。");
 }
 function toggleCloudAuto() {
   cloud.auto = document.getElementById("cloud-auto").checked;
-  localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud));
+  lsSet(CLOUD_KEY, JSON.stringify(cloud));
   setCloudStatus(cloud.auto ? "✓ 自动同步已开：每次改动会自动存到云端。" : "自动同步已关。");
 }
 // ===== 打後台：先重试，重试用尽才报错 =====
@@ -1766,13 +2026,17 @@ async function copyCloudLog(btn) {
   catch (e) { btn.textContent = "复制不了，请截图"; }
   setTimeout(() => { btn.textContent = "复制纪录"; }, 2500);
 }
+let cloudWaitMs = 120 * 1000;   // 一次最多等这么久：没有回应就当断线、走重试，不然後面记的全部在排队（V3-46）
 async function cloudFetch(body) {
   // authPostFields() 每次重算 —— 中途换过凭证的话要用新的那张
-  const t0 = Date.now();
-  let r;
-  try { r = await fetch(cloudUrl(), { method: "POST", body: JSON.stringify({ ...body, ...authPostFields() }) }); }
-  catch (e) { const err = new Error("连不上云端（网路）"); err.kind = "network"; err.ms = Date.now() - t0; throw err; }
-  const text = await r.text();
+  const t0 = Date.now(), stop = typeof AbortController === "function" ? new AbortController() : null;
+  let r, text, timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => { no(new Error("timeout")); if (stop) stop.abort(); }, cloudWaitMs); });
+  try {
+    r = await Promise.race([fetch(cloudUrl(), { method: "POST", body: JSON.stringify({ ...body, ...authPostFields() }), ...(stop ? { signal: stop.signal } : {}) }), late]);
+    text = await Promise.race([r.text(), late]);
+  } catch (e) { const err = new Error("连不上云端（网路）"); err.kind = e && e.message === "timeout" ? "timeout" : "network"; err.ms = Date.now() - t0; throw err; }
+  finally { clearTimeout(timer); }
   try { const j = JSON.parse(text); cloudFetch.last = { status: r.status, ms: Date.now() - t0 }; return j; }
   catch (e) {
     const err = new Error("後台回的不是资料（多半是跑太久，Google 回了错误页）");
@@ -1813,8 +2077,7 @@ async function cloudCall(body, label, manual) {
 // 以前存档 = 整份资料送上去、後台整张表清空重写：手机记一笔、3 分钟内电脑存别的，电脑那份旧拷贝就把那一笔删掉，没有提示。
 // 现在只送「跟上次从云端拿到的比，改了哪几笔」(ops)，每笔附上当时的样子(before)；
 // 後台在锁里比对：Sheet 上跟 before 一样才改，不一样 = 别处刚改过 -> 回「冲突」，这边载入最新的再告诉他。
-// cloudBase = 上次跟云端对齐的资料（载入、或存档成功後），放 localStorage 让同一台装置的分页共用。
-const BASE_KEY = "cloud-base-v1";
+// cloudBase = 上次跟云端对齐的资料（载入、或存档成功後），放浏览器里让同一台装置的分页共用（看最上面「浏览器里的副本」）。
 const NEED_BACKEND = 11;   // 後台 ic-v11 起才有逐笔存档。旧後台会把 ops 当成「载入」—— 回 ok 却什么都没存，所以一定要挡
 let backendTooOld = false;
 const SYNC_FIELDS = {      // 跟後台 TABS 一样；clients 的 mirrorId 是後台管的，不比
@@ -1826,15 +2089,6 @@ const SYNC_FIELDS = {      // 跟後台 TABS 一样；clients 的 mirrorId 是�
   snapshots: ["id", "clientId", "accountId", "date", "cost", "pricedCost", "value", "missing", "at"],
   staff: ["id", "email", "name", "role", "clients"],
 };
-const SYNC_MAPS = ["settings", "symbols", "prices"];
-function readBase() { try { return JSON.parse(localStorage.getItem(BASE_KEY) || "null"); } catch (e) { return null; } }
-function writeBase(b) { try { localStorage.setItem(BASE_KEY, JSON.stringify(b)); } catch (e) {} }
-function setBaseFrom(d) {   // 刚从云端拿到的（套预设设定，跟 db 一样，预设值才不会每次都被当成改动）
-  writeBase(JSON.parse(JSON.stringify({ clients: d.clients || [], accounts: d.accounts || [], transactions: d.transactions || [],
-    dividends: d.dividends || [], cashflows: d.cashflows || [], snapshots: d.snapshots || [], staff: d.staff || [],
-    settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) }, symbols: d.symbols || {}, prices: d.prices || {} })));
-}
-const syncKey = (tab, r) => tab === "staff" ? String(r.email || "").toLowerCase() : r.id;
 const syncVal = v => v === undefined || v === null ? "" : String(v);
 const sameSyncRow = (tab, a, b) => SYNC_FIELDS[tab].every(f => syncVal(a[f]) === syncVal(b[f]));
 const sameMapVal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -1896,7 +2150,48 @@ function applyToBase(base, ops, bad) {
       base[o.tab] = list;
     }
   }
-  writeBase(base);
+}
+// 存上云端之後：对齐那份补上这几笔，再重写「还没送的改动」（送的途中他又记了东西，就还会剩那几笔）
+function commitPush(ops, bad) {   // 叫它之前已经 mergeOthers() 过
+  applyToBase(cloudBase, ops, bad);
+  cloudBase.s = uid();
+  storeCopy();
+  if (!hasRowEdits(diffData(cloudBase, db))) bulkOk = false;
+  storeEdits(); ackEdit = usedEdit;
+}
+// 上次关掉之前还没存上云端的改动，套在刚载入的云端资料上。云端那一笔後来被改过、或已经有一样的 -> 不动它，讲出来
+function twinRow(tab, r) {
+  const eq = (...f) => db[tab].find(x => x.id !== r.id && f.every(k => syncVal(x[k]) === syncVal(r[k])));
+  return tab === "transactions" ? eq("accountId", "date", "ticker", "type", "qty", "price") : tab === "dividends" ? eq("accountId", "date", "ticker")
+    : tab === "cashflows" ? eq("accountId", "date", "type", "amount") : tab === "accounts" ? db.accounts.find(x => x.id !== r.id && x.clientId === r.clientId && acctKey(x) === acctKey(r)) : null;
+}
+function carryEdits(e) {
+  const ok = { t: {}, m: {} }, done = [], skip = [];
+  for (const tab of ROW_TABS) {
+    const x = e.t[tab];
+    if (!x || tab === "snapshots" || (tab === "staff" && !isSuper)) continue;
+    const at = new Map(db[tab].map(r => [syncKey(tab, r), r])), put = [], del = [];
+    for (const [r, was] of x.put) {
+      const c = at.get(syncKey(tab, r));
+      if (c && sameSyncRow(tab, c, r)) continue;   // 其实已经存上去了
+      if (c ? was && sameSyncRow(tab, c, was) : !was && !twinRow(tab, r)) { put.push([r]); done.push({ tab, row: r }); } else skip.push({ tab, row: r });
+    }
+    for (const old of x.del) {
+      const c = at.get(syncKey(tab, old));
+      if (!c) continue;
+      if (sameSyncRow(tab, c, old)) { del.push(old); done.push({ tab, row: old, del: true }); } else skip.push({ tab, row: old, del: true });
+    }
+    ok.t[tab] = { put, del };
+  }
+  for (const k of ["settings", "symbols"]) {
+    const x = e.m[k]; if (!x) continue;
+    const put = {}, del = {};
+    for (const n of Object.keys(x.put)) if (!n.startsWith("snap:") && sameMapVal(db[k][n], x.put[n][1])) put[n] = [x.put[n][0]];
+    for (const n of Object.keys(x.del)) if (!n.startsWith("snap:") && sameMapVal(db[k][n], x.del[n])) del[n] = x.del[n];
+    ok.m[k] = { put, del };
+  }
+  Object.assign(db, patchData(db, ok));
+  return { done, skip };
 }
 // 冲突讲人话：哪一笔、为什么没存
 function opLabel(o) {
@@ -1919,16 +2214,84 @@ function conflictText(conflicts, denied, ops) {
   if (denied.length) parts.push(`【你没有权限改，没有存进去】\n${lines(denied)}\n这几笔要请 Dallen 改。`);
   return `有 ${conflicts.length + denied.length} 笔没有存进去，已经载入云端最新的资料：\n\n${parts.join("\n\n")}`;
 }
+// 一次只送一批：上一批还没回来就送下一批的话，同一笔改两次会被後台当成「别处刚改过」
+let pushing = null, pushAgain = false;
+// { s, ops }：送了、还没有答案的那一批。云端可能已经收到了（答案在路上丢了）。
+// 也写在浏览器里（很大的一批不写）：关掉再开、交给别的分页接着送，都还知道有这一批
+const SENT_KEY = "pt3-sent";
+let unsure = null;
+function setSent(u) {
+  unsure = u;
+  const raw = u && JSON.stringify(u);
+  if (!raw || raw.length > 3e5 || !lsSet(SENT_KEY, raw)) localStorage.removeItem(SENT_KEY);
+}
+function sentOps() {
+  let k = null; try { k = JSON.parse(localStorage.getItem(SENT_KEY)); } catch (e) {}
+  const u = [unsure, k].find(x => x && cloudBase && x.s === cloudBase.s);   // 对齐那份换过 = 已经有结果了，作废
+  return u ? u.ops : null;
+}
+let rejected = null;             // 刚才撞到 / 被挡的那几笔：下面那次载入，这几笔照云端的
+let pushDone = 0, editSeq = 0;   // 存成功几次、记了几次：载入途中变过 = 拿回来的答案是旧的（V3-46）
+const copyNow = () => copyStamp(localStorage.getItem(COPY_KEY));
+// 这台电脑上有、云端还没有的记录。没登入时记的不会排队（owesPush 是 false），所以要真的比一次
+const unsent = () => !!cloudBase && buildOps(cloudBase, db).some(o => !SYNC_MAPS.includes(o.tab));
+const autoPush = () => viewerRole === "client" || cloud.auto;   // 投资者一律自动存
+// 等正在存的、刚记下还没开始送的先走完
+async function pushSettled() {
+  while (pushTimer || pushing) { if (pushing) await pushing.catch(() => {}); await sleepMs(50); }
+}
+// 再拿一次云端；刚好又在存就等一下再拿
+async function pullSoon(n = 20) { if (await pullCloud(true, true) === "skip" && n) setTimeout(() => pullSoon(n - 1), 3000); }
+// 一台电脑一次也只送一批：别的分页正在送（切到背景时送到一半的）-> 等它送完、知道结果，才接着送 / 载入。
+// 各送各的话，它手上旧的那批会比较晚到，把这边刚删的又存回去
+const BUSY_KEY = "pt3-busy";
+const readBusy = () => { try { return JSON.parse(localStorage.getItem(BUSY_KEY) || "null"); } catch (e) { return null; } };
+const otherBusy = () => { const b = readBusy(); return !!b && b.id !== TAB_ID && Date.now() - b.ts < LEADER_LEASE_MS; };
+const holdBusy = () => lsSet(BUSY_KEY, JSON.stringify({ id: TAB_ID, ts: Date.now() }));
+const dropBusy = () => { if ((readBusy() || {}).id === TAB_ID) localStorage.removeItem(BUSY_KEY); };
+async function othersDone(max = 90000) {
+  for (const t0 = Date.now(); otherBusy() && Date.now() - t0 < max;) { setCloudStatus("⏳ 另一个分页正在存，等它存好…"); await sleepMs(200); }
+}
 async function pushCloud(silent, manual) {
+  while (pushing) {
+    if (!manual) { pushAgain = true; return; }
+    await pushing.catch(() => {});
+  }
+  pushing = (async () => {
+    await othersDone();
+    if (silent && !manual && helper()) { handOver(); return; }   // 等的时候 / 等重试的时候他切去别的分页了 -> 交给那边
+    holdBusy();
+    if (mergeOthers()) storeEdits();
+    return pushNow(silent, manual);
+  })();
+  try { return await pushing; }
+  finally {
+    pushing = null; dropBusy();
+    if (pushAgain) { pushAgain = false; schedulePush(); }
+    else if (helper() && (pendingRetry || busyRetryPending || unsent())) handOver();
+  }
+}
+async function pushNow(silent, manual) {
   if (!cloudReady()) { if (!silent) alert("请先用 Gmail 登入（或在进阶里填密码）"); return; }
   if (fastShown) { setCloudStatus("⏳ 还在跟云端同步最新资料，同步好才能存，请等几秒。"); return; }  // 同 save()：旧整份不准推
-  const base = readBase();
-  if (!base) {   // 还没跟云端对过（不知道哪些是改动）-> 不存，先载入
+  if (!cloudBase) {   // 还没跟云端对过（不知道哪些是改动）-> 不存，先载入
     pendingRetry = true;
     setCloudStatus("⏳ 这台电脑还没跟云端对过资料，先载入一次再存（你的资料还在这台电脑上）");
     return;
   }
-  const ops = buildOps(base, db);
+  const baseNow = cloudBase;
+  // 上一批没有答案 -> 先照原样再送一次（後台对已经一样的当成功），知道结果了，才送後来改的。
+  // 直接重算的话：刚记的一笔云端其实收到了、他又删掉，这边以为云端没有，就不会送「删除」，那笔之後会跑回来
+  const again = sentOps();
+  const ops = again || cloneJ(buildOps(cloudBase, db));   // 照现在的样子抄一份：送的途中他再改同一笔，才分得出哪些还没送
+  if (!again && !bulkOk && editsTooBig({ t: ops.reduce((t, o) => { if (o.op !== "put" && !SYNC_MAPS.includes(o.tab)) (t[o.tab] || (t[o.tab] = { del: [] })).del.push(o); return t; }, {}) })) {
+    const nc = ops.filter(o => o.op === "delClient").length, nr = ops.filter(o => o.op === "del" && !SYNC_MAPS.includes(o.tab)).length;
+    pendingRetry = false; rejected = null;
+    setCloudStatus("⚠️ 刚才那次存档看起来不对，已经挡下来，改用云端的资料");
+    setTimeout(() => pullCloud(true, true, true), 50);
+    alert(`这次存档会从云端删掉 ${nc ? nc + " 位投资者" : ""}${nc && nr ? "、" : ""}${nr ? nr + " 笔记录" : ""}，看起来不对，所以没有送出去。\n\n云端的资料一笔都没有少，现在重新载入。刚才如果有记东西，请看一下有没有在，没有的话再记一次。`);
+    return;
+  }
   if (!ops.length) { pendingRetry = false; lastCloudOkAt = Date.now(); setCloudStatus(`✓ 云端已是最新（${new Date().toLocaleString()}）`); return; }
   await ensureFreshToken(); // 凭证快过期就先换一张，免得存到一半失败
   setCloudStatus(`⬆️ 存到云端中…（${ops.length} 笔改动）`);
@@ -1936,6 +2299,7 @@ async function pushCloud(silent, manual) {
     // 只送改了的那几笔；投资者的後台只准动他自己的记录（安全隔离）。
     // 後台是旧版也照送：旧版会把 ops 当成「载入」、不会写任何东西，下面看回传有没有 opsOk 就知道（後台更新後自己会恢复，不用重新整理）
     const payload = { action: "ops", proto: 2, ops };
+    setSent({ s: baseNow.s, ops });   // 送之前就写：手机送到一半就可能被关掉
     const j = await cloudCall(payload, "⬆️ 存云端", manual || !silent);
     // 後台一次只让一个人写（不排队会静静盖掉别人刚存的）。撞到就等一下再试，
     // 资料还在本机所以不会掉；pendingPush 保持着，自动同步也不会趁这时覆盖。
@@ -1961,13 +2325,19 @@ async function pushCloud(silent, manual) {
     backendTooOld = false;
     busyRetries = 0; busyRetryPending = false;
     const conflicts = j.conflicts || [], denied = j.denied || [];
-    applyToBase(base, ops, [...conflicts, ...denied]);
+    pushDone++;
+    mergeOthers();
+    if (cloudBase === baseNow) commitPush(ops, [...conflicts, ...denied]);
+    else setTimeout(pullSoon, 50);   // 送的途中重新载入过 -> 手上那份不知道这几笔存好了没有，再拿一次。照旧补上去的话，下一次存档会把它们当成删掉
+    setSent(null);   // 有答案了（要在 commitPush 换了对齐那份之後才清）
     pendingRetry = false; // 存成功了，没有欠着的
     lastCloudOkAt = Date.now();
     // 没有权限的分两种：他改的资料（交易、户口…）要讲；系统自己记的设定 / 代码 / 价格被挡，只写状态列，不跳窗吓人（V3-17）
     const deniedRows = denied.filter(x => !SYNC_MAPS.includes(x.tab)), deniedMaps = denied.filter(x => SYNC_MAPS.includes(x.tab));
     const okCount = ops.length - conflicts.length - denied.length;
+    if (again && !conflicts.length && !deniedRows.length) pushAgain = true;   // 刚才是重送 -> 接着送他後来改的（撞到的话，下面载入之後会接着送）
     if (conflicts.length || deniedRows.length) {
+      rejected = new Set([...conflicts, ...denied].map(x => x.tab + "|" + x.id));
       // 同一笔被两边改：不默默以後到的为准 —— 载入云端最新的，告诉他哪几笔、为什么
       const why = [conflicts.length ? `${conflicts.length} 笔别处刚改过` : "", denied.length ? `${denied.length} 笔你没有权限改` : ""].filter(Boolean).join("、");
       setCloudStatus(`⚠️ ${why} —— 已载入云端最新的（其余 ${okCount} 笔已存好）`);
@@ -1980,17 +2350,21 @@ async function pushCloud(silent, manual) {
   } catch (e) { handleCloudErr(e, "⬆️ 存云端失败", true); }
 }
 function schedulePush() {
-  if (!cloudReady()) return;
-  if (!isSyncLeader()) { requestLeaderPush(); return; }   // 同一台装置只让主分页存，这里只交代它
-  clearTimeout(pushTimer);
+  if (!cloudReady()) {
+    if (cloudLoadedOnce) setCloudStatus("⚠️ 记在这台电脑了，还没存到云端，请按 Google 重新登入");
+    return;
+  }
+  if (!isSyncLeader()) leaderBeat();          // 没有主分页（例如刚关掉）-> 这个分页马上接手来存
+  if (helper()) { handOver(); return; }       // 同一台装置只让主分页存，这里只交代它
+  clearTimeout(pushTimer); pushTimer = null;
   pendingPush = true;
   if (breakerOpen()) return;   // 断路中：资料留在本机，5 分钟到了 closeBreaker 会补存
   setCloudStatus("⏳ 即将自动存到云端…");
   // 还在等重试的话，pendingPush 要留着 —— 不然自动同步会把本机这笔覆盖掉
   pushTimer = setTimeout(async () => {
+    pushTimer = null;
     await pushCloud(true);
-    if (!busyRetryPending && !breakerOpen()) pendingPush = false;
-    afterPushSettled();
+    if (!busyRetryPending && !breakerOpen() && !pushTimer && !pushAgain) pendingPush = false;   // 送的途中又记了一笔 -> 还欠着
     setTimeout(runScheduledSnapshot, 300);   // 存完了：马上看一下有没有快照要记
   }, 1500);
 }
@@ -2023,6 +2397,7 @@ function startAutoPull() {
 document.addEventListener("visibilitychange", async () => {
   leaderBeat();                             // 切到背景就让出主分页；切回来没人当就接手
   if (document.hidden) return;
+  takeOthers();                             // 刚才在别的分页记的，马上看得到
   if (!isSyncLeader()) return;              // 不是主分页：不续期、不拉
   // 分页在背景时不换凭证（弹不出来）-> 回来先看一下还活着没有
   if (googleIdToken) await ensureFreshToken(20 * 60 * 1000);
@@ -2037,67 +2412,73 @@ document.addEventListener("visibilitychange", async () => {
 // 开了好几个分页（或忘了关）时，每个分页都各自存、各自拉、各自抓价 —— 10/1 凌晨就是这样把後台塞爆的。
 // 现在选一个「主分页」：只有它自动存、自动拉、定时记快照。其他分页只显示；
 // 在其他分页改的资料照样写进本机，再交代主分页去存。主分页关掉 / 切到背景，别的分页几秒内接手。
-const TAB_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
-const LEADER_KEY = "sync-leader", PUSH_REQ_KEY = "sync-push-req";
+const LEADER_KEY = "pt3-leader", PUSH_REQ_KEY = "pt3-push";   // 跟旧版不同名：旧版的分页不会被当成主分页（V3-46）
 const LEADER_LEASE_MS = 12000;               // 主分页每 4 秒报到一次；12 秒没报到就换人
-let amLeader = false, lsChangedWhileOwing = false;
+let amLeader = false;
 let pushReqDone = Number(localStorage.getItem(PUSH_REQ_KEY) || 0);  // 开网页之前的旧交代不算（会被云端载入覆盖）
 const isSyncLeader = () => amLeader;
 function readLeader() { try { return JSON.parse(localStorage.getItem(LEADER_KEY) || "null"); } catch (e) { return null; } }
+// 交给谁存：另一个开着、看得到、已登入同一个人的主分页。没有 = 自己存
+const helper = () => {
+  const l = storeState === "none" ? null : readLeader();   // 浏览器什么都放不下时交代不了
+  return !!l && l.id !== TAB_ID && Date.now() - l.ts < LEADER_LEASE_MS && !!cloudBase && l.by === String(cloudBase.by);
+};
 function leaderBeat() {
   const cur = readLeader(), now = Date.now();
+  if ((readBusy() || {}).id === TAB_ID) holdBusy();   // 还在送，让别的分页继续等
   const mine = !!cur && cur.id === TAB_ID;
   if (document.hidden) {                     // 背景分页不当主分页（它本来就不该自动抓 / 拉 / 存）
     if (mine) localStorage.removeItem(LEADER_KEY);
     amLeader = false; return;
   }
-  if (mine || !cur || now - cur.ts > LEADER_LEASE_MS) {
-    try { localStorage.setItem(LEADER_KEY, JSON.stringify({ id: TAB_ID, ts: now })); } catch (e) {}
-  }
+  let wrote = true;
+  if (mine || !cur || now - cur.ts > LEADER_LEASE_MS) wrote = lsSet(LEADER_KEY, JSON.stringify({ id: TAB_ID, ts: now, by: cloudReady() && cloudBase ? String(cloudBase.by) : null }));
   const was = amLeader;
-  amLeader = (readLeader() || {}).id === TAB_ID;
+  amLeader = !wrote || (readLeader() || {}).id === TAB_ID;   // 浏览器满了、报不了到 -> 当自己是主分页，不然没有人存
   if (amLeader && !was) { handlePushReq(); runScheduledSnapshot(); }   // 接手：前一个主分页没存完的交代、该补的快照
 }
 function reloadFromStorage() {
-  try {
-    const d = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (d && Array.isArray(d.transactions)) { db = d; if (!Array.isArray(db.snapshots)) db.snapshots = []; renderAll(); }
-  } catch (e) {}
+  const s = readCopies();
+  if (!s) return;
+  const by = s.base ? s.base.by : s.e ? s.e.by || null : null;
+  if (googleEmail && by && by !== googleEmail.toLowerCase()) return;   // 别的分页换了另一个人登入 -> 这边不跟
+  if (s.db) { cloudBase = s.base; copyBy = by; bulkOk = !!(s.e && s.e.ok); db = normalizeDb(s.db); }
+  else if (s.e && s.e.of && cloudBase && by === cloudBase.by) Object.assign(db, patchData(db, s.e));   // 整份放不下：只拿别的分页那几笔改动
+  else return;                                                                                          // 读不懂 -> 手上的照用
+  seenEdit = s.rawE; usedEdit = ackEdit = s.e ? s.rawE : null;
+  editSeq++;   // 别的分页记的也算「载入途中有新的」
+  renderAll();
 }
-function requestLeaderPush() {
-  try { localStorage.setItem(PUSH_REQ_KEY, String(Date.now())); } catch (e) {}
+function handOver() {
+  clearTimeout(pushTimer); pushTimer = null;
+  pendingPush = pendingRetry = busyRetryPending = false;
+  lsSet(PUSH_REQ_KEY, String(Date.now()));
   setCloudStatus("⏳ 已交给另一个开着的分页存到云端");
-  leaderBeat();                              // 没有主分页（例如刚关掉）-> 这个分页马上接手来存
 }
 function handlePushReq() {
   if (!amLeader) return;
   const req = Number(localStorage.getItem(PUSH_REQ_KEY) || 0);
   if (req <= pushReqDone) return;
-  if (owesPush()) { lsChangedWhileOwing = true; return; }   // 先把自己的存完再说，免得互相盖
   pushReqDone = req;
-  reloadFromStorage();                       // 别的分页的改动已经写在本机了 -> 拿进来，整包存上去
+  takeOthers();                              // 别的分页的改动已经写在本机了 -> 拿进来，一起存上去
   schedulePush();
 }
-// 自己那笔存完了：途中别的分页有改过本机资料 / 有交代要存 -> 现在补上
-function afterPushSettled() {
-  if (owesPush() || !lsChangedWhileOwing) return;
-  lsChangedWhileOwing = false;
-  reloadFromStorage();
-  handlePushReq();
-}
+let copyEvt = null;
 window.addEventListener("storage", e => {
-  if (e.key === STORE_KEY) {
-    // 别的分页改了本机资料（或拉了云端、抓了价）-> 这边跟着换，免得之後拿旧的去盖
-    if (owesPush()) { lsChangedWhileOwing = true; return; }   // 自己有还没存上去的 -> 存完再换
-    reloadFromStorage();
+  if (e.key === COPY_KEY || e.key === EDIT_KEY) {
+    // 别的分页改了本机资料（或拉了云端、抓了价）-> 这边跟着换。两份连着写，只重画一次
+    clearTimeout(copyEvt);
+    copyEvt = setTimeout(takeOthers, 40);
   } else if (e.key === PUSH_REQ_KEY) {
     handlePushReq();
   } else if (e.key === LEADER_KEY && !e.newValue) {
     leaderBeat();                            // 主分页关掉了 -> 马上接手，不用等 12 秒
+  } else if (e.key === LEADER_KEY && !pushing && owesPush() && helper()) {
+    handOver();                              // 他切去另一个分页了，我还欠着 -> 交给那边存
   }
 });
 setInterval(leaderBeat, 4000);
-window.addEventListener("pagehide", () => { if (amLeader) localStorage.removeItem(LEADER_KEY); });
+window.addEventListener("pagehide", () => { dropBusy(); if (amLeader) localStorage.removeItem(LEADER_KEY); });
 
 // 自动补记的结果一定要讲出来。
 // 股息/红股只在「你（owner/员工）登入」时才补 —— 投资者那边是只读的，不产生记录。
@@ -2121,13 +2502,50 @@ function reportAutoBackfill(divCount, splitCount, divs) {
     ? `${msg}${warn} · 正在存到云端…`
     : `${msg}${warn} · ⚠️「自动同步」没勾，这些还没上云端！请按下面的「把本机存到云端」，否则会丢掉`);
 }
+// 上次没存上云端、这次补存的，要讲出来（V3-46）
+const carryLine = x => `${x.del ? "删除 " : ""}${opLabel(x)}`;
+function carriedNote({ done, skip }) {
+  if (done.length) flashSyncOk(`上次有 ${done.length} 笔还没存上云端，现在补存：${done.slice(0, 3).map(carryLine).join("；")}${done.length > 3 ? "…" : ""}`, 15000);
+  if (skip.length) alert(`上次有 ${skip.length} 笔还没存上云端。云端已经有一样的，或那一笔後来被改过，所以没有再存：\n\n${skip.slice(0, 8).map(x => "• " + carryLine(x)).join("\n")}${skip.length > 8 ? `\n…还有 ${skip.length - 8} 笔` : ""}\n\n请看一下，需要的话再记一次。`);
+}
 // quiet = 背景自动拉，不要一直闪「载入中」，也不要重跑补记（那些开页时跑过了）
+// 回传 "skip" = 这次没有换资料（刚好在存）
+let loadPressed = false;
 async function pullCloud(silent, quiet, manual) {
   if (!cloudReady()) { if (!silent) alert("请先用 Gmail 登入（或在进阶里填密码）"); return; }
-  if (!quiet) setCloudStatus("⬇️ 从云端载入中…");
+  const bg = silent && quiet, button = !silent && !manual;   // button = 他自己按「从云端载入到本机」
+  if (bg && (pushing || owesPush() || otherBusy())) return "skip";
+  if (button) {
+    if (loadPressed) { setCloudStatus(pushing || owesPush() ? "⏳ 等刚才记的存好，再载入…" : "⏳ 已经在载入了，请等一下…"); return "skip"; }   // 上一次按的还在等，不要问他两次
+    loadPressed = true;
+  }
+  const me = () => googleEmail ? googleEmail.toLowerCase() : null;
   try {
-    // 用 POST 传认证（idToken 很长，放网址会被 Google 跳转丢掉）；失败会自动重试
-    const j = await cloudCall({ action: "load" }, "⬇️ 载入", manual || !silent);
+    let j;
+    for (let n = 0; ; n++) {
+      if (n && !button) await pushSettled();
+      await othersDone(button ? 90000 : 20000);
+      if (mergeOthers()) storeEdits();
+      if (button) {
+        if (autoPush() && !owesPush() && unsent()) schedulePush();
+        if (pushTimer || pushing) setCloudStatus("⏳ 等刚才记的存好，再载入…");
+        await pushSettled();
+        for (let i = 0; autoPush() && i < 38 && !owesPush() && unsent(); i++) await sleepMs(400);   // 交给另一个分页存的 -> 等它存好
+        if ((owesPush() || unsent()) && !confirm("刚才记的还没存上云端。现在载入的话，会用云端的资料，刚才记的那些会不见。\n\n要继续载入吗？")) { setCloudStatus("没有载入。刚才记的还在这台电脑上，会再自动存到云端。"); return "skip"; }
+      }
+      if (!quiet) setCloudStatus("⬇️ 从云端载入中…");
+      const done = pushDone, copy = copyNow(), seq = editSeq;
+      // 用 POST 传认证（idToken 很长，放网址会被 Google 跳转丢掉）；失败会自动重试
+      j = await cloudCall({ action: "load" }, "⬇️ 载入", manual || !silent);
+      if (j.error) break;
+      // ⚠️ 拿的途中刚好存好了一笔（这个分页或别的分页）-> 这个答案是旧的，用了的话那一笔会从画面消失
+      const old = done !== pushDone || copy !== copyNow();
+      if (mergeOthers()) storeEdits();   // 别的分页刚记的先拿进来，不然下面会把它写在这台电脑上的那份盖掉
+      if (bg) { if (old || pushing || owesPush() || otherBusy()) return "skip"; break; }   // 背景拉：这一轮不换资料，下一轮再同步
+      const saving = pushing && (!cloudBase || cloudBase.by === me());   // 换了人登入 -> 不等上一个人的
+      if (!old && !saving && !otherBusy() && !(button && seq !== editSeq)) break;
+      if (n >= 3) { if (!button) break; setCloudStatus("⚠️ 一直有东西在存，这次没有载入，请等一下再按一次"); return "skip"; }
+    }
     if (j.error) {
       if (j.reason === "not_registered") { // 这个 Gmail 还没注册 -> 引导去注册
         showAuthScreen(); showAuth("register");
@@ -2139,10 +2557,10 @@ async function pullCloud(silent, quiet, manual) {
     // 秒开那几秒内他刚好记了一笔？那笔还没推上去，云端资料一盖就没了。
     // 规则跟自动拉一样：本机有未推的改动就不覆盖，让它先推上去，下一轮再同步。
     // （只挡自动的；手动按「从云端载入到本机」= silent 为 false，一定照做。）
-    if (silent && quiet && owesPush()) return;   // 背景拉：请求途中他存了东西 -> 这一轮不换资料，下一轮再同步
     if (silent && pendingPush && fastShown) {
       syncBanner(false);
       setCloudStatus("⬆️ 你刚记的还没存上云端，先存那笔，稍後再同步");
+      setTimeout(() => pullCloud(silent, quiet, manual), 3000);   // 真的要再来一次，不然会一直挡着他
       return;
     }
     const d = j.data || {};
@@ -2150,7 +2568,36 @@ async function pullCloud(silent, quiet, manual) {
     const bv = parseInt((String(j.version || "").match(/ic-v(\d+)/) || [])[1] || "0", 10);
     backendTooOld = bv < NEED_BACKEND;
     if (backendTooOld) setCloudStatus("⚠️ 云端後台还是旧版（" + (j.version || "没有版本号") + "），新改的资料暂时只存在这台电脑 —— 请先部署新版後台");
-    setBaseFrom(d);   // 跟云端对齐的那一份：之後存档只送跟它比改了的
+    const by = googleEmail ? googleEmail.toLowerCase() : null, client = j.role === "client", cut = snapCut();
+    const fresh = baseFrom(d, by, cut);   // 跟云端对齐的那一份：之後存档只送跟它比改了的
+    // 没有答案的那一批，云端这份看得到 = 其实收到了 -> 先补进对齐那份，下面才算得出他後来删的 / 改的
+    const sent = sentOps();
+    if (sent && cloudBase.by === by) applyToBase(cloudBase, sent.filter(o => {
+      if (SYNC_MAPS.includes(o.tab) || o.op === "delClient") return false;
+      const c = fresh[o.tab].find(r => syncKey(o.tab, r) === o.id);
+      return o.op === "put" ? !!c && sameSyncRow(o.tab, c, o.row) : !c;
+    }));
+    // 背景拉：云端跟上次一模一样、这边也没有多出来的改动 -> 不重写、不重画（整份很大，每 3 分钟重来一次会顿）
+    // 上面补过的不可以走这条：补进去的只在记忆体，浏览器里那份没有，之後会被当成他删掉的
+    if (!sent && quiet && !fastShown && cloudBase && cloudBase.by === by && cloudBase.cut === cut && (j.isSuper === true) === isSuper && client === (viewerRole === "client") && !changed(diffData(cloudBase, fresh))) {
+      const mine = diffData(cloudBase, db);
+      if (!hasRowEdits(mine) && !mine.m.settings && !mine.m.symbols) { cloudLoadedOnce = true; lastPullAt = lastCloudOkAt = Date.now(); return; }
+    }
+    // 还没存上去的改动补回去：上次关掉之前的（登入那次），或登入过期後记的（背景拉先回来）。
+    // 他自己按「从云端载入到本机」= 照云端的；撞到或被挡之後那次（quiet + manual）= 只有那几笔照云端的
+    let left = null;
+    const drop = quiet && manual ? rejected : null; rejected = null;
+    if ((quiet && manual ? drop : silent || manual) && (client || cloud.auto)) {
+      if (cloudBase) left = cloudBase.by === by ? diffData(cloudBase, db) : null;
+      else { const e = readEdits(localStorage.getItem(EDIT_KEY)) || leftover; if (e && e.of !== null && (e.by || null) === by) left = e; }
+      if (left && drop) for (const tab of Object.keys(left.t)) {
+        const keep = r => !drop.has(tab + "|" + syncKey(tab, r));
+        left.t[tab] = { put: left.t[tab].put.filter(([r]) => keep(r)), del: left.t[tab].del.filter(keep) };
+      }
+      if (left && drop) for (const k of Object.keys(left.m)) for (const o of [left.m[k].put, left.m[k].del]) for (const x of Object.keys(o)) if (drop.has(k + "|" + x)) delete o[x];
+      if (left && !bulkOk && editsTooBig(left)) left = null;
+    }
+    cloudBase = fresh; copyBy = by; leftover = null;
     setSuper(j.isSuper === true); // 後台说了算：只有 super 看得到员工页
     db.staff = d.staff || [];
     db.clients = d.clients || [];
@@ -2158,7 +2605,7 @@ async function pullCloud(silent, quiet, manual) {
     db.transactions = d.transactions || [];
     db.dividends = d.dividends || [];
     db.cashflows = d.cashflows || [];
-    db.snapshots = d.snapshots || [];   // ⚠️ 少这行，拉回来本机是空的，下次一存就把云端快照洗光
+    db.snapshots = (d.snapshots || []).filter(r => String(r.date || "") >= cut);   // ⚠️ 要跟 baseFrom 用同一个日期，不然下次一存就把云端的旧快照当成删掉
     cloudLoadedOnce = true;             // 资料到齐了，从现在开始记快照才准
     lastPullAt = Date.now();
     lastCloudOkAt = lastPullAt;
@@ -2167,16 +2614,20 @@ async function pullCloud(silent, quiet, manual) {
     db.symbols = d.symbols || {};
     db.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
     for (const c of db.clients) { if (!c.brokerageMode) { c.brokerageMode = "flat"; c.rateFlat = c.rateFlat || 0; } if (!c.costMethod) c.costMethod = "average"; }
+    const carried = left ? carryEdits(left) : { done: [], skip: [] };
+    if (!carried.done.length) bulkOk = false;
     // 云端可能还是旧格式（没户口），拉回来先补上，并存回云端 —— 否则下次拉又要重建一次
-    if (ensureAccounts()) setTimeout(() => schedulePush(), 800);
-    localStorage.setItem(STORE_KEY, JSON.stringify(db));
+    if (ensureAccounts() || carried.done.length) setTimeout(() => schedulePush(), 800);
+    storeCopy(); storeEdits(); ackEdit = usedEdit; setSent(null);
     if (j.role === "client") enterClientMode(); else exitClientMode(); // 后台说你是谁，就进哪个模式
     hideAuthScreen(); // 认证成功 -> 收起登入页，显示 app
     syncBanner(false);          // 最新资料到了，收起「同步中」
     fastShown = false;
+    leaderBeat();               // 让别的分页知道这边登入好了，可以交代它存
     markCacheOwner(googleEmail); // 记住这份本机资料是谁的 -> 下次他登入可以秒开
     hideReloginNeeded(); oneTapBlocked = false; // 拿到新资料了 = 登入是好的
     renderAll();
+    if (carried.done.length || carried.skip.length) setTimeout(() => carriedNote(carried), 100);
     if (quiet) return; // 背景自动拉：资料已更新，画面已重画，其余的开页时做过了
     // 後台版本号：改了 apps-script 之後靠这个确认「新版本」真的部署上去了（储存 ≠ 上线）
     const backendVer = (j.version ? ` · 後台 ${j.version}` : "") + (backendTooOld ? " · ⚠️ 後台还是旧版：存档会被挡，资料先留在这台电脑" : "");
@@ -2192,6 +2643,7 @@ async function pullCloud(silent, quiet, manual) {
       reportAutoBackfill(r.auto, nSplit || 0, r);
     });
   } catch (e) { handleCloudErr(e, "⬇️ 载入失败"); }
+  finally { if (button) loadPressed = false; }
 }
 function initCloudUI() {
   if (cloud.url) document.getElementById("cloud-url").value = cloud.url;
@@ -2238,8 +2690,9 @@ function retryGsi() {
 }
 
 // ---------- Helpers ----------
-const fmt = n => CCY + " " + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtN = n => Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const NF2 = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // 跟 toLocaleString 一样的字，只是不用每次重新准备（几千个数字差很多）
+const fmtN = n => NF2.format(Number(n));
+const fmt = n => CCY + " " + fmtN(n);
 // 资料输入时间：存 ISO（跨时区不会错），显示成本地时间。旧资料没有这栏，显示 "-"。
 const nowStamp = () => new Date().toISOString();
 function fmtStamp(iso) {
@@ -2281,6 +2734,7 @@ function recordSnapshots(forDate) {
   if (cloudReady() && !cloudLoadedOnce) return false; // 有云端但还没载入 -> 等载入完那次再记
   const date = forDate || localToday();         // 补记上一个交易日时，记在那一天
   if (date < SNAPSHOT_START) return false;
+  if (cloudBase && date < cloudBase.cut) return false;   // 浏览器没有留那么旧的，看不出云端有没有那一天 -> 不补，免得变两笔
   if (!Array.isArray(db.snapshots)) db.snapshots = [];
   const { pos } = computePortfolio();
   const byAcct = {};
@@ -2701,6 +3155,25 @@ function clientMismatchCheck() {
   }
 }
 
+const PICK_FIRST = "先选顾客的名字，才会显示他的资料";
+// 总览那张表点名字 = 上面的「查看投资者」换成他
+function pickClient(id) {
+  const sel = document.getElementById("clientFilter");
+  sel.value = id;
+  if (sel.value !== id) return;
+  filterChanged();
+  window.scrollTo({ top: 0 });
+}
+// 一位顾客最多有一千多笔：先画最新 300 笔，要看再按「再显示」。排序、筛选、合计照全部算
+const SHOW_STEP = 300;
+let txShow = SHOW_STEP, cfShow = SHOW_STEP, showKey = "";
+function showMore(which) { if (which === "cf") cfShow += SHOW_STEP; else txShow += SHOW_STEP; renderAll(); }
+function moreButton(id, which, left, word) {
+  const el = document.getElementById(id);
+  el.style.display = left > 0 ? "" : "none";
+  el.innerHTML = left > 0 ? `<button type="button" class="action ghost" onclick="showMore('${which}')">再显示 ${Math.min(SHOW_STEP, left)} 笔${word}（还有 ${left.toLocaleString()} 笔）</button>` : "";
+}
+
 function renderAll() {
   const { pos, realizedByTx, costByTx, intradayTx } = computePortfolio();
   rightsEndZero(realizedByTx, costByTx);
@@ -2759,6 +3232,10 @@ function renderAll() {
   const stockF = stockSel.value;
   const matchStock = tk => stockF === "all" || tk === stockF;
 
+  // V3-46：没有选顾客、也没有选某一支股票或某个户口 -> 交易、持仓、股息一笔都不列（几千笔列出来又慢又看不到要的）。投资者本人照旧直接列
+  const pickFirst = viewerRole !== "client" && filterSel.value === "all" && stockF === "all" && acctSel.value === "all";
+  const pickRow = n => `<tr><td class="empty" colspan="${n}">${PICK_FIRST}</td></tr>`;
+
   // 持仓页视图切换按钮的选中状态
   const bva = document.getElementById("btn-hview-acct"), bvs = document.getElementById("btn-hview-stock");
   if (bva && bvs) {
@@ -2780,6 +3257,9 @@ function renderAll() {
   // 投资者表
   const txCount = {};
   db.transactions.forEach(t => txCount[t.clientId] = (txCount[t.clientId] || 0) + 1);
+  const recs = { ...txCount };   // 每位有几笔（一次数完，不用每一位都把几千笔翻一遍）
+  for (const r of [...db.dividends, ...db.cashflows]) recs[r.clientId] = (recs[r.clientId] || 0) + 1;
+  const looksDup = c => !recs[c.id] && (c.email || c.phone);   // 「自助注册进来、却一笔记录都没有」= 重复注册的特徵
   const cBody = document.getElementById("c-body");
   let cBodyHtml = db.clients.length ? "" : `<tr><td class="empty" colspan="7">还没有投资者，先在上面添加</td></tr>`;
   const acctTx = {};
@@ -2791,7 +3271,7 @@ function renderAll() {
       <td class="num">${txCount[c.id] || 0}</td>
       <td style="white-space:nowrap"><button class="action small ghost" onclick="editClient('${c.id}')">编辑</button>
           <button class="action small ghost" onclick="openAddAccount('${c.id}')">＋ 加户口</button>
-          ${looksDuplicate(c) ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="startMerge('${c.id}')" title="他可能是既有客户重复注册 —— 并回他原本那一位"><span class="ic i-merge" aria-hidden="true"></span> 合并</button>` : ""}
+          ${looksDup(c) ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="startMerge('${c.id}')" title="他可能是既有客户重复注册 —— 并回他原本那一位"><span class="ic i-merge" aria-hidden="true"></span> 合并</button>` : ""}
           <button class="action danger small" onclick="delClient('${c.id}')">删除</button></td></tr>`;
     // 他的户口一个一行，就在他名字底下（以前在总览另一张表、新的排最底，加了看不到）
     for (const a of accts) {
@@ -2814,8 +3294,8 @@ function renderAll() {
   }
   // 顶上提醒：有人自助注册了却一笔记录都没有，很可能是旧客户认不出自己
   const dupWarn = document.getElementById("dup-warn");
-  const suspects = db.clients.filter(looksDuplicate);
-  const orphans = db.clients.filter(c => clientRecCount(c.id) > 0 && !c.email && !c.phone);
+  const suspects = db.clients.filter(looksDup);
+  const orphans = db.clients.filter(c => recs[c.id] > 0 && !c.email && !c.phone);
   let warnHtml = "";
   if (suspects.length) {
     warnHtml += `<p style="margin:0;font-size:15px"><b>⚠️ 有 ${suspects.length} 位自助注册但一笔记录都没有</b> —— 很可能是既有客户重复注册（他原本那份在另一行，所以他登入看到一片空白）。</p>
@@ -2824,7 +3304,7 @@ function renderAll() {
   }
   if (orphans.length) {
     warnHtml += `<p style="margin:${suspects.length ? "12px" : "0"} 0 0;font-size:15px"><b>⚠️ 有 ${orphans.length} 位有交易、但 Gmail 和电话都空着</b> —— 他们自己去注册时系统认不出他们，就会变成上面那种情况。</p>
-      <p class="hint" style="margin:6px 0 0">${orphans.map(c => `<b>${c.name}</b>（${clientRecCount(c.id)} 笔）`).join(" · ")}
+      <p class="hint" style="margin:6px 0 0">${orphans.map(c => `<b>${c.name}</b>（${recs[c.id]} 笔）`).join(" · ")}
       <br><b>发注册链接给他们之前，先把 Gmail 填上</b>（填了 Gmail 他直接按 Sign In 就进得去，不用注册，也就不会认错人）。</p>`;
   }
   dupWarn.innerHTML = warnHtml;
@@ -2891,6 +3371,7 @@ function renderAll() {
     const mAll = measure(mine);
     totalCost += mAll.cost; totalValue += mAll.value; totalUnrealized += mAll.unreal; pricedCost += mAll.priced;
     for (const t of mAll.missing) if (!missingTickers.includes(t)) missingTickers.push(t);
+    if (pickFirst) continue;   // 合计要算，行不用排
 
     // 券商分组
     const byBroker = {};
@@ -2940,7 +3421,7 @@ function renderAll() {
     hBodyHtml += `<tr class="subtotal"><td colspan="4"><b>合计 Total · ${clientLabel(c)}</b></td>${numCell(mAll)}</tr>`;
     hBodyHtml += missRow(mAll.missing, 14);
   }
-  hBody.innerHTML = hBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
+  hBody.innerHTML = pickFirst ? pickRow(9) : hBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
   // 股票下拉（全局）
   const allTickers = [...new Set(db.transactions.map(t => t.ticker))].sort();
   const heldTickers = [...new Set(Object.values(pos).filter(p => p.qty > 0).map(p => p.ticker))].sort();
@@ -2950,11 +3431,14 @@ function renderAll() {
   fillSymbol();
   renderExDiv(pos);
   renderEntitlements(pos);
+  // 换了顾客 / 户口 / 股票 -> 回到头 300 笔；改、删一笔不会
+  const nowKey = [filterSel.value, brSel.value, acctSel.value, stockF].join("|");
+  if (nowKey !== showKey) { showKey = nowKey; txShow = cfShow = SHOW_STEP; }
   renderCashflow(pos, realizedByTx);
 
   // 交易表
   const tBody = document.getElementById("t-body");
-  const txs = db.transactions.filter(t => matchFilter(t.clientId, t.accountId) && (stockF === "all" || t.ticker === stockF));
+  const txs = pickFirst ? [] : db.transactions.filter(t => matchFilter(t.clientId, t.accountId) && (stockF === "all" || t.ticker === stockF));
   // 按时间顺序先算「每笔之后的累计持仓」（按 投资者+户口+股票 各自算）
   const runAfter = {};
   {
@@ -3006,13 +3490,17 @@ function renderAll() {
     sumEl.textContent = `${stockF}: 总买 ${bq.toLocaleString()}${bonus ? ` · 🎁 红股 ${bonus.toLocaleString()}` : ""}${rin ? ` · 附加股 ${rin.toLocaleString()}` : ""}${rend ? ` · 附加股完结 ${rend.toLocaleString()}` : ""}`
       + `${xin || xout ? ` · 🔁 转入 ${xin.toLocaleString()} · 转出 ${xout.toLocaleString()}` : ""} · 总卖 ${sq.toLocaleString()} · 净持仓 ${(bq + bonus + xin + rin - sq - xout - rend).toLocaleString()}`;
   }
-  let tBodyHtml = txs.length ? "" : `<tr><td class="empty" colspan="15">没有交易记录</td></tr>`;
-  for (const t of txs) {
+  let tBodyHtml = pickFirst ? pickRow(15) : txs.length ? "" : `<tr><td class="empty" colspan="15">没有交易记录</td></tr>`;
+  // 只选一支股票时是旧到新：要先看到的是最新那 300 笔 -> 从後面算起，前面更早的按了才显示
+  const oldFirst = !txSort && stockF !== "all", more = Math.max(0, txs.length - txShow);
+  const shown = !more ? txs : oldFirst ? txs.slice(more) : txs.slice(0, txShow);
+  moreButton("t-more", "tx", txView === "journal" ? more : 0, oldFirst ? "更早的" : "");
+  for (const t of shown) {
     const c = clientById(t.clientId);
     const gross = t.qty * t.price;
     const r = realizedByTx[t.id];
     const runQ = runAfter[t.id];
-    tBodyHtml += `<tr>
+    tBodyHtml += `<tr${t.id === flashTxId ? ` class="flash-row"` : ""}>
       <td${viewerRole !== "client" && t.createdAt ? ` title="输入时间 ${fmtStamp(t.createdAt)}" style="cursor:help;text-decoration:underline dotted"` : ""}>${t.date}</td><td>${clientLabel(c)}</td><td><b>${t.ticker}</b></td>
       <td>${t.type === "bonus"
         ? `<span class="badge" style="background:rgba(241,196,15,0.18);color:var(--gold)" title="${t.note || "红股/拆股"}">${bonusName(t)}</span>`
@@ -3028,7 +3516,7 @@ function renderAll() {
       <td class="num">${r !== undefined ? `<span class="${pnlClass(r)}">${pnlFmt(r)}</span>` : "-"}</td>
       <td class="num">${isRightsEnd(t) && !r ? "-" : plPct(r, costByTx[t.id])}</td>
       <td style="white-space:nowrap">${isTransfer(t)
-        ? (viewerRole === "client" ? "" : `<button class="action small ghost" onclick="openTransfer(null, '${pairOf(t)}')" title="转仓只能改日期、股数"><span class="ic i-pencil" aria-hidden="true"></span> 改转仓</button> <button class="action danger small" onclick="delTransfer('${pairOf(t)}')">删除</button>`)
+        ? (viewerRole === "client" ? "" : `<button class="action small ghost" onclick="openTransfer(null, '${pairOf(t)}')" title="转仓只能改日期、股数"><span class="ic i-pencil" aria-hidden="true"></span> ${xferAway(t) ? "改转出" : "改转仓"}</button> <button class="action danger small" onclick="delTransfer('${pairOf(t)}')">删除</button>`)
         : `${t.type === "bonus" && !isRights(t)
         ? `<button class="action small ghost" onclick="editBonusQty('${t.id}')" title="红股 / 凭单只能改股数"><span class="ic i-pencil" aria-hidden="true"></span> 改股数</button>`
         : `<button class="action small ghost" onclick="editTx('${t.id}')"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button>`} <button class="action danger small" onclick="delTx('${t.id}')">删除</button>`}</td></tr>`;
@@ -3040,7 +3528,10 @@ function renderAll() {
   document.getElementById("tacct-view").style.display = txView === "taccount" ? "" : "none";
   document.getElementById("btn-view-journal").className = "action small" + (txView === "journal" ? "" : " ghost");
   document.getElementById("btn-view-tacct").className = "action small" + (txView === "taccount" ? "" : " ghost");
-  if (txView === "taccount") renderTAccount(pos);
+  if (txView === "taccount") {
+    if (pickFirst) document.getElementById("tacct-view").innerHTML = `<div class="form-card" style="text-align:center;color:var(--muted)">${PICK_FIRST}</div>`;
+    else renderTAccount(pos);
+  }
 
   // 股息表
   const vBody = document.getElementById("v-body");
@@ -3056,12 +3547,12 @@ function renderAll() {
       <td class="num">${fmtN(d.perShare)}</td><td class="num">${d.qty.toLocaleString()}</td><td class="num gold">${fmtN(d.total)}</td>
       <td><button class="action small ghost del-soft" onclick="delDiv('${d.id}')">删除</button></td></tr>`;
   }
-  vBody.innerHTML = vBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
+  vBody.innerHTML = pickFirst ? pickRow(8) : vBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 
   // 股息小结：这支股票总共拿了多少，以及【各个户口分别】拿了多少
   const divSum = document.getElementById("div-summary");
   if (divSum) {
-    if (!dvs.length) { divSum.style.display = "none"; }
+    if (!dvs.length || pickFirst) { divSum.style.display = "none"; }
     else {
       const byAcct = {};
       for (const d of dvs) byAcct[d.accountId || ""] = (byAcct[d.accountId || ""] || 0) + d.total;
@@ -3109,7 +3600,7 @@ function renderAll() {
     let cost = 0, realized = 0, divs = 0;
     for (const p of Object.values(pos)) if (p.clientId === c.id) { cost += p.cost; realized += p.realized; }
     for (const d of db.dividends) if (d.clientId === c.id) divs += d.total;
-    dcBodyHtml += `<tr><td><b>${clientLabel(c)}</b></td><td>${accountsForClient(c.id).map(acctShort).join(" / ") || "-"}</td>
+    dcBodyHtml += `<tr><td>${viewerRole === "client" ? `<b>${clientLabel(c)}</b>` : `<button type="button" class="name-link" onclick="pickClient('${c.id}')" title="只看他的资料">${clientLabel(c)}</button>`}</td><td>${accountsForClient(c.id).map(acctShort).join(" / ") || "-"}</td>
       <td class="num">${fmtN(cost)}</td><td class="num"><span class="${pnlClass(realized)}">${pnlFmt(realized)}</span></td>
       <td class="num gold">${fmtN(divs)}</td></tr>`;
   }
@@ -3260,7 +3751,15 @@ function toggleAcctRateFields(p = "a") {
 function toggleBrokerOther(p = "a") {
   const other = document.getElementById(p + "-broker").value === "__other";
   document.getElementById(`f-${p}-broker-other`).style.display = other ? "" : "none";
+  minDefault(p);
 }
+// 加新户口时，最低 Brokerage 的预设：APEX = RM12，别家 = RM8（Dallen 12/28）。手打过的不盖；编辑旧户口照它自己存的
+function minDefault(p) {
+  const el = document.getElementById(p + "-min");
+  if (el.dataset.typed || (p === "a" ? editingAccountId : invMode === "editAcct")) return;
+  el.value = document.getElementById(p + "-broker").value === "APEX Securities" ? 12 : 8;
+}
+for (const p of ["a", "n"]) document.getElementById(p + "-min").addEventListener("input", e => { e.target.dataset.typed = "1"; });
 function fillBrokerSelect(p = "a") {
   const sel = document.getElementById(p + "-broker");
   if (!sel) return;
@@ -3322,7 +3821,7 @@ function fillAcctForm(p, a) {
 }
 function resetAcctForm(p) {   // 费率一律清空：不准沿用上一位的费率（收费要他自己决定）
   ["accountno", "accttype", "broker-other", "rate-flat", "rate-below", "rate-above"].forEach(id => document.getElementById(`${p}-${id}`).value = "");
-  document.getElementById(`${p}-min`).value = 8;
+  delete document.getElementById(`${p}-min`).dataset.typed;   // 预设值由 toggleBrokerOther 照券商填
   document.getElementById(`${p}-mode`).value = "tiered";
   document.getElementById(`${p}-costmethod`).value = "average";
   toggleBrokerOther(p);
@@ -3386,8 +3885,8 @@ function cancelEditAccount() {
   clearFieldErr();
   ["a-accountno", "a-accttype", "a-broker-other", "a-rate-flat", "a-rate-below", "a-rate-above"]
     .forEach(id => document.getElementById(id).value = "");
+  delete document.getElementById("a-min").dataset.typed;
   toggleBrokerOther();
-  document.getElementById("a-min").value = 8;
   document.getElementById("a-mode").value = "tiered";
   toggleAcctRateFields();
   document.getElementById("a-form-title").textContent = "添加股票户口 Add Account";
@@ -3454,7 +3953,7 @@ const phone = matchMedia("(max-width: 760px)");   // 手机版面（V3-42），�
 const holdFolded = () => phone.matches && document.getElementById("clientFilter").value === "all";   // 手机 + 全部投资者：默认全部收起来，不然长到滑不完
 function setHoldView(v) {
   holdView = v === "stock" ? "stock" : "account";
-  localStorage.setItem("hold-view", holdView);
+  lsSet("hold-view", holdView);
   renderAll();
 }
 // 要把【目前实际是开是合】传进来。只看 holdOpen 会错：
@@ -3482,8 +3981,6 @@ function failClient(msg) { alert(msg); setClientResult(msg, false); }
 const clientRecCount = id => db.transactions.filter(t => t.clientId === id).length
                            + db.dividends.filter(d => d.clientId === id).length
                            + db.cashflows.filter(c => c.clientId === id).length;
-// 「自助注册进来、却一笔记录都没有」= 重复注册的特徵
-const looksDuplicate = c => clientRecCount(c.id) === 0 && (c.email || c.phone);
 let mergingId = null;
 
 function startMerge(dupId) {
@@ -3586,6 +4083,7 @@ function invFail(id, msg) {   // 挡下来：讯息 + 那一格框红、光标�
 }
 function setInvMode(mode, title) {
   invMode = mode;
+  minDefault("n");
   document.getElementById("inv-person-row").style.display = (mode === "newClient" || mode === "editClient") ? "" : "none";
   document.getElementById("inv-acct-block").style.display = mode === "editClient" ? "none" : "";
   document.getElementById("inv-acct-head").innerHTML = mode === "newClient"
@@ -3854,6 +4352,8 @@ function addTransaction() {
   }
   // 存代码给抓价用。投资者只能新增代码，不能改已有的（後台只准新增，V3-17）
   if (code && !(viewerRole === "client" && db.symbols[ticker])) db.symbols[ticker] = normalizeSymbol(code);
+  let savedText = "";
+  const backTo = editingTxId && editBackY !== null ? { id: editingTxId, y: editBackY } : null;
   const touched = [{ clientId, accountId, ticker }];   // 存完要重查红股 / 股息的持仓（改了户口或股票，旧的那个也要查）
   if (editingTxId) {
     const t = db.transactions.find(x => x.id === editingTxId);
@@ -3865,24 +4365,35 @@ function addTransaction() {
       Object.assign(t, { clientId, accountId, date, ticker, type, qty, price, brokerage, stamp, clearing });
     }
     cancelEditTx();
-    document.getElementById("t-preview").textContent = "已保存修改 ✓";
+    savedText = `✓ 已保存修改：${txSay(t || { clientId, date, ticker, qty, price }, xin, rights)}`;
+    document.getElementById("t-preview").textContent = savedText;
   } else {
     db.transactions.push({ id: uid(), clientId, accountId, date, ticker, type, qty, price, brokerage, stamp, clearing, createdAt: nowStamp(), ...(xin ? { note: XFER_IN_TAG } : rights ? { note: RIGHTS_TAG } : {}) });
     ["t-ticker", "t-code", "t-qty", "t-price", "t-brokerage", "t-stamp", "t-clearing"].forEach(id => document.getElementById(id).value = "");
     document.getElementById("t-code").dataset.forTicker = "";
-    document.getElementById("t-preview").textContent = "已添加 ✓";
+    savedText = `✓ 已记下：${txSay({ clientId, date, ticker, type, qty, price }, xin, rights)}`;
+    document.getElementById("t-preview").textContent = savedText;
   }
+  if (backTo) flashTxId = backTo.id;
   save();
+  flashTxId = null;
+  if (fastShown) document.getElementById("t-preview").textContent = "";   // 被「正在同步」挡下来，没有记到
+  else if (backTo) {   // 改完回到那一行（会亮一下），不要留在最上面
+    const row = document.querySelector("#t-body tr.flash-row");
+    if (row && row.offsetParent) row.scrollIntoView({ behavior: "instant", block: "center" }); else window.scrollTo({ top: backTo.y, behavior: "instant" });
+  }
   if (!fastShown) openRecheck(touched);   // 改的是旧交易的话，之後自动记的红股 / 股息可能要跟着改（V3-09）
 }
+const txSay = (t, xin, rights) => `${clientLabel(clientById(t.clientId))} · ${rights ? "附加股" : xin ? "转入" : t.type === "sell" ? "卖出" : "买入"} ${t.ticker} ${t.qty.toLocaleString()} 股${rights ? "" : ` @ ${t.price}`}（${t.date}）`;
 // ✏️ 修改交易：载入表单 -> 改 -> 保存（不用删了重记）
-let editingTxId = null;
+let editingTxId = null, editBackY = null, flashTxId = null;
 function editTx(id) {
   const t = db.transactions.find(x => x.id === id);
   if (!t) return;
   if (isRightsEnd(t)) { openRightsEnd(posKey(t), id); return; }   // 价格 0 的卖出，一般表单存不了
   if (t.type === "bonus" && !isRights(t)) { editBonusQty(id); return; }   // 表单只有买 / 卖，红股进来会变成空类型
   if (isTransfer(t)) { openTransfer(null, pairOf(t)); return; }   // 转仓只能改日期、股数，两边一起改
+  if (editingTxId === null) editBackY = window.scrollY;
   editingTxId = id;
   document.getElementById("t-client").value = t.clientId;
   fillAccountSelects(); // 投资者换了，户口清单要跟着换，才选得到这笔交易的户口
@@ -3907,7 +4418,7 @@ function editTx(id) {
   document.getElementById("t-form-title").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 function cancelEditTx() {
-  editingTxId = null;
+  editingTxId = null; editBackY = null;
   ["t-ticker", "t-code", "t-qty", "t-price", "t-brokerage", "t-stamp", "t-clearing"].forEach(id => document.getElementById(id).value = "");
   document.getElementById("t-code").dataset.forTicker = "";
   document.getElementById("t-form-title").textContent = "添加交易 Add Transaction";
@@ -4001,7 +4512,7 @@ function setTxSort(key) {
 let txView = localStorage.getItem("tx-view") || "journal";
 function setTxView(v) {
   txView = v;
-  localStorage.setItem("tx-view", v);
+  lsSet("tx-view", v);
   renderAll();
 }
 // T-Account 视图：每只股一张 T 卡（左买右卖），一眼看漏记/已平仓/还在手
@@ -4102,6 +4613,26 @@ function saveSymbol() {
   save();
   document.getElementById("p-status").textContent = sym ? `已保存：${tk} = ${sym}` : `已清除 ${tk} 的代码`;
 }
+// 後台一次最多看 60 支、一支可能要问两三个来源 -> 25 支一批，三批同时跑。一批失败再试一次，还是不行就列出来，其他批照用（V3-46）
+const QUOTE_BATCH = 25;
+let quoteLost = 0;       // 上一次抓价有几支因为整批失败没拿到（快照要看）
+async function fetchQuotes(symbols) {
+  const batches = [], data = {}, lost = [];
+  for (let i = 0; i < symbols.length; i += QUOTE_BATCH) batches.push(symbols.slice(i, i + QUOTE_BATCH));
+  let why = "";
+  const run = async () => {
+    for (let b; (b = batches.shift());) for (let k = 0; k < 2; k++) {
+      try {
+        const r = await fetch(apiUrl("/api/quotes?symbols=" + encodeURIComponent(b.join(","))));
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        Object.assign(data, await r.json());
+        break;
+      } catch (e) { why = e.message; if (k) lost.push(...b); }
+    }
+  };
+  await Promise.all([run(), run(), run()]);
+  return { data, lost, why };
+}
 // 回传 true = 至少抓到一支的价（定时快照要靠这个判断「价格真的回来了」才记）
 async function fetchAllPrices(auto) {
   const status = document.getElementById("p-status");
@@ -4112,25 +4643,30 @@ async function fetchAllPrices(auto) {
   if (!mapped.length) { if (!auto) status.textContent = "没有 counter 设了 Bursa 代码，先在下面逐个保存代码。"; return false; }
   if (!auto) status.textContent = "抓取中…";
   try {
-    const symbols = mapped.map(tk => db.symbols[tk]).join(",");
-    const r = await fetch(apiUrl("/api/quotes?symbols=" + encodeURIComponent(symbols)));
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const data = await r.json();
-    let ok = 0, failed = [], maxT = 0;
-    lastQuoteTime = 0;
-    for (const tk of mapped) {
-      const q = data[db.symbols[tk]];
-      if (q && q.price > 0) {
-        db.prices[tk] = livePrices[tk] = { price: q.price, updatedAt: today(), source: "bursa" };
-        if (q.time > maxT) maxT = q.time;   // 这批价格是什么时候的成交价（定时快照用来判断是哪一天的价）
-        ok++;
-      } else failed.push(tk + (q && q.error ? "（代码错误?）" : ""));
+    // 上面选了一位顾客 -> 先拿他那几支，马上看得到；其余的接着拿
+    const f = document.getElementById("clientFilter").value;
+    const first = new Set(f === "all" ? [] : Object.values(pos).filter(p => p.qty > 0 && p.clientId === f && db.symbols[p.ticker]).map(p => p.ticker));
+    const rounds = [mapped.filter(tk => first.has(tk)), mapped.filter(tk => !first.has(tk))].filter(x => x.length);
+    let ok = 0, failed = [], maxT = 0, lostN = 0, why = "";
+    for (const list of rounds) {
+      const got = await fetchQuotes([...new Set(list.map(tk => db.symbols[tk]))]);
+      let n = 0;
+      for (const tk of list) {
+        const q = got.data[db.symbols[tk]];
+        if (q && q.price > 0) {
+          db.prices[tk] = livePrices[tk] = { price: q.price, updatedAt: today(), source: "bursa" };
+          if (q.time > maxT) maxT = q.time;   // 这批价格是什么时候的成交价（定时快照用来判断是哪一天的价）
+          n++;
+        } else failed.push(tk + (q && q.error ? "（代码错误?）" : ""));   // 没拿到的保留旧价
+      }
+      ok += n; lostN += got.lost.length; why = got.why || why;
+      // ⚠️ 抓价【永远不存档】。以前抓完一定 save()，每 15 分钟整份重写一次後台 —— 10/1 凌晨的风暴就是这个。
+      //    价只存在这台电脑（别的分页也会跟着看到）；快照和存档只在 12:45 / 17:15 做，见 runScheduledSnapshot。
+      if (n) { mergeOthers(); storeEdits(); renderAll(); }
     }
+    quoteLost = lostN;
+    if (!ok && lostN) throw new Error(why);
     lastQuoteTime = maxT;
-    // ⚠️ 抓价【永远不存档】。以前抓完一定 save()，每 15 分钟整份重写一次後台 —— 10/1 凌晨的风暴就是这个。
-    //    价只存在这台电脑（别的分页也会跟着看到）；快照和存档只在 12:45 / 17:15 做，见 runScheduledSnapshot。
-    localStorage.setItem(STORE_KEY, JSON.stringify(db));
-    renderAll();
     let msg = `✓ ${auto ? "自动" : ""}更新了 ${ok} 个 counter 的最新价（${new Date().toLocaleTimeString()}）`;
     if (failed.length) msg += ` · 失败: ${failed.join(", ")}`;
     if (missing.length) msg += ` · 没设代码: ${missing.join(", ")}`;
@@ -4181,6 +4717,7 @@ function dueSnapSlot() {
 }
 const mytDateOf = sec => new Date((sec + 8 * 3600) * 1000).toISOString().slice(0, 10);
 const addDays = (iso, n) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+let snapLostTry = 0;
 let snapTimer = null, snapBusy = false, snapLastTry = 0, lastPullAt = 0;
 // 这个网页自己做过哪一次。员工（非 super）存档时，後台会丢掉不属于他投资者的设定键，
 // 「做过了」的标记存不上云端 —— 只看云端的话，他的网页会每 5 分钟重做、重存一次（又一个小风暴）。
@@ -4204,17 +4741,19 @@ async function runScheduledSnapshot() {
   snapBusy = true;
   try {
     if (Date.now() - lastPullAt > 60 * 1000) {                   // 先看云端：别人可能刚做过
-      await pullCloud(true, true);
+      const got = await pullCloud(true, true);
       if (Date.now() - lastPullAt > 60 * 1000) {                 // 这一轮没拉到
         // ⚠️ 只是因为他刚好在存东西（不是云端坏）-> 不算失败、不退避 5 分钟，下一分钟再试。
         //    10/16 就是一边存交易一边被延後、一延 5 分钟，还没轮到就过 12 点了。
-        if (owesPush()) snapLastTry = 0;
+        if (owesPush() || got === "skip") snapLastTry = 0;
         return;
       }
       if (snapDoneLevel(key) >= due.level) return;
       // 这时候他就算刚存了一笔也没关系：下面的 save() 会连同那一笔一起推上去
     }
     if (!(await fetchAllPrices(true))) return;                   // 价格没回来就不记，5 分钟後再试
+    if (quoteLost && ++snapLostTry <= 3) return;                 // 有一批没拿到 -> 5 分钟後再试；试过三次还是这样就照记，不要整天都没有
+    snapLostTry = 0;
     // 以抓回来的价格时间决定「这是哪一天的价」：週末、清晨、假日开网页都不会记错日子
     let target = due;
     const qDate = lastQuoteTime ? mytDateOf(lastQuoteTime) : null;
@@ -4491,13 +5030,37 @@ function recordDividend(x) {
   db.dividends.push({ id: "adv" + uid(), clientId: x.clientId, accountId: x.accountId, date: x.date, ticker: x.ticker, perShare: x.dps, qty: x.held, total: x.total });
   db.settings[`autodiv:${x.clientId}|${x.accountId}|${x.ticker}|${x.date}|${x.dps}`] = 1;
 }
+// 开网页的背景检查（漏记股息、红股 / 拆股）：放完旧买卖会从 100 多支变成近 400 支。
+// 还有人持有的，每次都查；已经没有人持有的，这台装置一天查一次就够。那支的交易改过 -> 再查；查到有漏记的 -> 下次照查（V3-46）
+const CHECK_KEY = "pt3-checked";
+function codeMarks(pos) {   // 代码 -> { held, mark }；mark 跟着那支的交易变
+  const o = {};
+  for (const t of db.transactions) {
+    const c = String(db.symbols[t.ticker] || "").replace(/\.KL$/, ""); if (!c) continue;
+    const x = o[c] || (o[c] = { held: false, n: 0, q: 0, d: 0 });
+    x.n++; x.q += qtyDelta(t); x.d += Date.parse(t.date) / 864e5 || 0;
+  }
+  for (const p of Object.values(pos)) if (p.qty > 0) { const c = String(db.symbols[p.ticker] || "").replace(/\.KL$/, ""); if (o[c]) o[c].held = true; }
+  for (const x of Object.values(o)) x.mark = `${x.n}|${x.q}|${x.d}`;
+  return o;
+}
+function checkedToday() {
+  try { const c = JSON.parse(localStorage.getItem(CHECK_KEY)); if (c && c.day === today()) return c; } catch (e) {}
+  return { day: today(), div: {}, corp: {} };
+}
+function markChecked(kind, codes, marks) {
+  const c = checkedToday();
+  for (const k of codes) if (marks[k] && !marks[k].held) c[kind][k] = marks[k].mark;
+  lsSet(CHECK_KEY, JSON.stringify(c));
+}
 // silent：不写「查股息中」；open：有漏记的就开确认视窗（平常只在当天第一次开网页时自动开）
 async function syncDividends(opt = {}) {
   const none = { auto: 0, pending: 0, mism: 0, failed: [], ok: false };
   if (viewerRole === "client") return none;
   const status = document.getElementById("x-status");
   if (fastShown) { if (!opt.silent) status.textContent = "正在跟云端同步最新资料，同步好再按一次"; return none; }   // 秒开那几秒画面是旧资料，不能照它记股息
-  const codes = [...new Set(db.transactions.map(t => divCode(t.ticker)).filter(Boolean))];
+  const marks = codeMarks(computePortfolio().pos), seen = checkedToday().div, self = opt.silent && !opt.open;   // self = 开网页自己跑的；他按的一定全部查
+  const codes = [...new Set(db.transactions.map(t => divCode(t.ticker)).filter(Boolean))].filter(c => !self || marks[c].held || seen[c] !== marks[c].mark);
   if (!codes.length) return { ...none, ok: true };
   if (!opt.silent) status.textContent = `查股息中…（Pick@Stock）0/${codes.length}`;
   const { data, failed } = await fetchPasDividends(codes, (a, b) => { if (!opt.silent) status.textContent = `查股息中…（Pick@Stock）${a}/${b}`; });
@@ -4518,6 +5081,8 @@ async function syncDividends(opt = {}) {
   for (const c in heldCodes) for (const h of data[c] || []) if (h.exDate >= tISO)
     pasUpcoming.push({ code: c, ticker: heldCodes[c], iso: h.exDate, exDate: dmy(h.exDate), ann: h.annDate ? dmy(h.annDate) : "", dps: h.dps, text: h.text });
   const { out, mism } = missingDividends(data);
+  const open = new Set([...out.map(x => x.code), ...mism.map(x => divCode(x.ticker)), ...failed]);
+  markChecked("div", codes.filter(c => !open.has(c)), marks);
   const cut = addDays(tISO, -DIV_AUTO_DAYS);
   const auto = out.filter(x => x.date >= cut && !x.manual);
   divPending = out.filter(x => !(x.date >= cut && !x.manual));
@@ -4575,7 +5140,7 @@ function divMarkSeen() {
   return seen.length;
 }
 function closeDivReview() {
-  localStorage.setItem("div-review-snooze", today());
+  lsSet("div-review-snooze", today());
   document.getElementById("div-modal").classList.remove("show");
   if (!fastShown && divMarkSeen()) save();
 }
@@ -4624,7 +5189,8 @@ async function backfillSplits(silent) {
     // 关键：i3 把「免费凭单」也写成 Bonus Issue，照它跑会平白多给投资者股票（EDELTEQ / MINOX 实例）。
     const codeOf = tk => (db.symbols[tk] || "").replace(/\.KL$/, "");
     // 只查母股（4 位数代码）。凭单代码是母股+WA（如 0278WA），去查会拿回母股的记录 -> 重复套用
-    const codes = [...new Set(tickers.map(codeOf))].filter(c => /^\d{4}$/.test(c));
+    const marks = codeMarks(computePortfolio().pos), seen = checkedToday().corp;
+    const codes = [...new Set(tickers.map(codeOf))].filter(c => /^\d{4}$/.test(c) && (!silent || !marks[c] || marks[c].held || seen[c] !== marks[c].mark));
     // 分批查：每支股要抓 2-4 个外部网页，一次全送会撞到 Cloudflare 的单次请求上限
     const data = {}, failed = [];
     for (let i = 0; i < codes.length; i += 10) {
@@ -4644,6 +5210,7 @@ async function backfillSplits(silent) {
       if (failed.includes(c)) continue;
       if (!Array.isArray(data[c])) failed.push(c);
     }
+    markChecked("corp", codes.filter(c => !failed.includes(c)), marks);
     let created = 0, wCreated = 0;
     const needManual = []; // 供股这些不能自动算的，列给投资者看
     const needCheck = [];  // 只有一个来源有、分不清是红股还是凭单 -> 一定要人工看
@@ -4919,7 +5486,9 @@ function xferPeer(t) {
   const peer = db.transactions.find(x => x.id === (t.type === "transfer_out" ? "xfi" : "xfo") + pairOf(t));
   return peer ? accountById(peer.accountId) : null;
 }
+const xferAway = t => t.type === "transfer_out" && !db.transactions.some(x => x.id === "xfi" + pairOf(t));   // 转去别家券商：只有转出，没有转入（V3-46）
 function xferText(t) {   // 「转到 3XX1234」/「从 3XX1234 转来」：照户口现在的号码显示，户口改号码也跟着变
+  if (xferAway(t)) return "转出（别家券商）";
   const a = xferPeer(t), lab = a ? (a.accountNo || acctLabel(a)) : "?";
   return t.type === "transfer_out" ? `转到 ${lab}` : `从 ${lab} 转来`;
 }
@@ -4933,29 +5502,32 @@ function lowestRun(list, r) {
 }
 let xferEdit = null;   // 正在改的那一对（pair）；新增时是 null
 let xferSrc = null;    // 来源持仓 {clientId, accountId, ticker}
+let xferOnly = false;  // 正在改的是「转出（别家券商）」：没有目标户口
 function openTransfer(srcKey, pair) {
   if (viewerRole === "client") return;   // 转仓由经纪处理
   let src, out = null, inn = null;
   if (pair) {
     out = db.transactions.find(t => t.id === "xfo" + pair);
     inn = db.transactions.find(t => t.id === "xfi" + pair);
-    if (!out || !inn) { alert("这笔转仓少了一边（转出或转入不见了），请截图给 V3 处理。"); return; }
+    if (!out) { alert("这笔转仓少了一边（转出或转入不见了），请截图给 V3 处理。"); return; }
     src = { clientId: out.clientId, accountId: out.accountId, ticker: out.ticker };
   } else {
     const [clientId, accountId, ticker] = srcKey.split("|");
     src = { clientId, accountId, ticker };
   }
   const others = db.accounts.filter(a => a.clientId === src.clientId && a.id !== src.accountId);
-  if (!others.length) { alert("这位投资者只有一个户口。先到「投资者」页，在他那一行按「＋ 加户口」开新户口，再来转仓。"); return; }
+  xferOnly = !!out && !inn;
+  if (!others.length && !xferOnly) { alert("这位投资者只有一个户口。先到「投资者」页，在他那一行按「＋ 加户口」开新户口，再来转仓。"); return; }
   xferEdit = pair || null; xferSrc = src;
   const p = computePortfolio().pos[posKey(src)];
   const sel = document.getElementById("xfer-to");
   sel.innerHTML = others.map(a => `<option value="${a.id}">${acctLabel(a)}</option>`).join("");
   sel.disabled = !!pair;                 // 改转仓只能改日期、股数
+  sel.closest(".field").style.display = xferOnly ? "none" : "";
   if (inn) sel.value = inn.accountId;
   document.getElementById("xfer-date").value = out ? out.date : today();
   document.getElementById("xfer-qty").value = (out ? out.qty : (p ? p.qty : 0)).toLocaleString("en-US");
-  if (pair) setTitle("xfer-title", "pencil", "改转仓（只能改日期、股数）"); else setTitle("xfer-title", "arrow-right-left", "转仓");
+  if (pair) setTitle("xfer-title", "pencil", xferOnly ? "改「转出（别家券商）」（只能改日期、股数）" : "改转仓（只能改日期、股数）"); else setTitle("xfer-title", "arrow-right-left", "转仓");
   document.getElementById("xfer-from").innerHTML = `<b>${clientLabel(clientById(src.clientId))}</b> · <b>${src.ticker}</b><br>从 <b>${acctLabel(accountById(src.accountId))}</b>`
     + (pair ? "" : (p && p.qty > 0 ? ` · 现在持有 ${p.qty.toLocaleString()} 股 · 平均成本 ${(p.cost / p.qty).toFixed(4)}` : ""));
   document.getElementById("xfer-ok").textContent = pair ? "保存修改" : "确定转仓";
@@ -4966,26 +5538,26 @@ function closeTransfer() {
   xferEdit = null; xferSrc = null;
 }
 function saveTransfer() {
-  const src = xferSrc, editing = xferEdit;
+  const src = xferSrc, editing = xferEdit, only = xferOnly;
   if (!src) return;
   const to = document.getElementById("xfer-to").value;
   const date = document.getElementById("xfer-date").value;
   const qty = Number(document.getElementById("xfer-qty").value.replace(/,/g, ""));
-  if (!to || !accountById(to) || to === src.accountId) { alert("请选要转到哪个户口"); return; }
+  if (!only && (!to || !accountById(to) || to === src.accountId)) { alert("请选要转到哪个户口"); return; }
   if (!date) { alert("请填转仓日期"); return; }
   if (!Number.isInteger(qty) || qty <= 0) { alert("股数要是正整数"); return; }
   const pair = editing || uid();
   const dst = { clientId: src.clientId, accountId: to, ticker: src.ticker };
   // 股数够不够：两边按日期走，不能比现在更「不够」（来源户口转走以後、或目标户口在转进来之前就卖掉）
   const next = db.transactions.filter(t => !(isTransfer(t) && pairOf(t) === pair))
-    .concat([{ ...src, id: "xfo" + pair, date, type: "transfer_out", qty }, { ...dst, id: "xfi" + pair, date, type: "transfer_in", qty }]);
+    .concat([{ ...src, id: "xfo" + pair, date, type: "transfer_out", qty }], only ? [] : [{ ...dst, id: "xfi" + pair, date, type: "transfer_in", qty }]);
   if (lowestRun(next, src) < Math.min(0, lowestRun(db.transactions, src)) - 1e-9) {
     const have = db.transactions.filter(t => posKey(t) === posKey(src) && t.date <= date && !(isTransfer(t) && pairOf(t) === pair)).reduce((x, t) => x + qtyDelta(t), 0);
     alert(`股数不够：${acctLabel(accountById(src.accountId))} 在 ${date} 只有 ${have.toLocaleString()} 股`
       + (have >= qty ? "，而且之後还有卖出，转走这么多会不够卖。" : "。"));
     return;
   }
-  if (lowestRun(next, dst) < Math.min(0, lowestRun(db.transactions, dst)) - 1e-9) {
+  if (!only && lowestRun(next, dst) < Math.min(0, lowestRun(db.transactions, dst)) - 1e-9) {
     alert(`${acctLabel(accountById(to))} 在 ${date} 之前就卖掉了这些股，转仓日期会变成「先卖後到」。请检查日期。`);
     return;
   }
@@ -5008,7 +5580,7 @@ function delTransfer(pair) {
   const inn = two.find(t => t.type === "transfer_in");
   const rest = db.transactions.filter(t => !(isTransfer(t) && pairOf(t) === pair));
   const short = inn && lowestRun(rest, inn) < Math.min(0, lowestRun(db.transactions, inn)) - 1e-9;
-  if (!confirm(`确定删除这笔转仓？\n${out.date} ${out.ticker} ${out.qty.toLocaleString()} 股（${xferText(out)}）\n转出、转入两边会一起删除。`
+  if (!confirm(`确定删除这笔${xferAway(out) ? "转出" : "转仓"}？\n${out.date} ${out.ticker} ${out.qty.toLocaleString()} 股（${xferText(out)}）${xferAway(out) ? "\n这些股数会回到持仓里。" : "\n转出、转入两边会一起删除。"}`
     + (short ? `\n\n⚠ ${acctLabel(accountById(inn.accountId))} 已经卖掉了转进来的股，删了那边的股数会变成负数。` : ""))) return;
   db.transactions = rest;
   save();
@@ -5217,6 +5789,12 @@ function addDividend() {
   db.dividends.push({ id: uid(), clientId, accountId, date, ticker, perShare, qty, total });
   ["v-dps", "v-total"].forEach(id => document.getElementById(id).value = "");
   save();
+  sayUnder("v-said", `✓ 已记下：${clientLabel(clientById(clientId))} · ${ticker} 股息 ${fmt(total)}（${date}）`);
+}
+// 记完在表单下面讲记到谁的什么；被「正在同步」挡下来就不讲
+function sayUnder(id, text) {
+  const el = document.getElementById(id);
+  el.textContent = fastShown ? "" : text; el.style.display = el.textContent ? "" : "none";
 }
 function delDiv(id) {
   if (!confirm("确定删除这笔股息？")) return;
@@ -5247,6 +5825,7 @@ function addCashflow() {
   document.getElementById("cf-amount").value = "";
   document.getElementById("cf-note").value = "";
   save();
+  sayUnder("cf-said", `✓ 已记下：${clientLabel(clientById(clientId))} · ${type === "withdraw" ? "出金" : "入金"} ${fmt(amount)}（${date}）`);
 }
 // ✏️ 修改出入金（V3-34，做法照交易的 editTx）：载入上面的表单 -> 改 -> 保存修改
 let editingCfId = null;
@@ -5280,21 +5859,34 @@ function delCashflow(id) {
   db.cashflows = db.cashflows.filter(c => c.id !== id);
   save();
 }
+// 转仓 / 转出那一笔带走多少成本。同一位投资者这支股的全部户口一起算：成本可能是之前从他别的户口转进来的
+function xferAwayCost(t) {
+  const o = t.type === "transfer_out" ? t : db.transactions.find(x => x.id === "xfo" + pairOf(t));
+  if (!o) return 0;
+  const all = db.transactions, k = posKey(o), list = all.filter(x => x.clientId === o.clientId && x.ticker === o.ticker && x.date <= o.date);
+  const cost = rows => { db.transactions = rows; const p = computePortfolio().pos[k]; return p ? p.cost : 0; };
+  try { return r2(cost(list.filter(x => x !== o)) - cost(list)); } finally { db.transactions = all; }
+}
 function renderCashflow(pos, realizedByTx) {
   // 汇总（按上方 filter 范围）
-  let dep = 0, wd = 0, buyNet = 0, sellNet = 0, div = 0, realised = 0, mv = 0, mvKnown = true, xin = 0;
+  let dep = 0, wd = 0, buyNet = 0, sellNet = 0, div = 0, realised = 0, mv = 0, mvKnown = true, xin = 0, xaway = 0;
   for (const cf of db.cashflows) if (matchFilter(cf.clientId, cf.accountId)) { if (cf.type === "deposit") dep += cf.amount; else wd += cf.amount; }
   // V3-38：转入（别家券商 / IPO）不是从这个户口付钱 -> 不扣现金，另外算「转入股票的成本」
-  for (const t of db.transactions) if (matchFilter(t.clientId, t.accountId)) { const n = netAmount(t); if (isXferIn(t)) xin += n; else if (t.type === "buy") buyNet += n; else if (!isTransfer(t)) sellNet += n; }
+  for (const t of db.transactions) if (matchFilter(t.clientId, t.accountId)) { const n = netAmount(t); if (isXferIn(t)) xin += n; else if (t.type === "buy") buyNet += n; else if (!isTransfer(t)) sellNet += n;
+    else {   // 另一边不在现在看的范围里（别家券商，或只看其中一个户口）-> 成本跟着股票走，不是赚亏
+      const mate = db.transactions.find(x => x.id === (t.type === "transfer_out" ? "xfi" : "xfo") + pairOf(t));
+      if (!mate || !matchFilter(mate.clientId, mate.accountId)) { if (t.type === "transfer_out") xaway += xferAwayCost(t); else xin += xferAwayCost(t); }
+    } }
   for (const dv of db.dividends) if (matchFilter(dv.clientId, dv.accountId)) div += dv.total;
   for (const p of Object.values(pos)) if (matchFilter(p.clientId, p.accountId)) { realised += p.realized; if (p.qty > 0) { const pr = db.prices[p.ticker]; if (pr) mv += pr.price * p.qty; else mvKnown = false; } }
   const cash = dep - wd - buyNet + sellNet + div;
   const equity = cash + mv;
   const netDep = dep - wd;
-  const trueP = equity - (netDep + xin);   // 真正赚亏 = 户口总值 −（净入金 + 转入股票的成本）（V3-38）
+  const trueP = equity - (netDep + xin - xaway);   // 真正赚亏 = 户口总值 −（净入金 + 转入股票的成本 − 转出股票的成本）（V3-38、V3-46）。没有转进转出的，跟以前一模一样
   document.getElementById("cf-dep").textContent = fmt(dep);
   document.getElementById("cf-wd").textContent = fmt(wd);
   document.getElementById("cf-xin").textContent = fmt(xin);
+  document.getElementById("cf-xout").textContent = fmt(xaway);   // 只给他看：股票照成本转走了多少。不然入金 5 万、其他都是 0，会以为没有买过股票（Dallen 2026-12-29）
   setPnlCard("cf-realised", realised);
   document.getElementById("cf-div").textContent = fmt(div);
   document.getElementById("cf-cash").textContent = fmt(cash);
@@ -5307,6 +5899,7 @@ function renderCashflow(pos, realizedByTx) {
   const f = document.getElementById("clientFilter").value;
   const body = document.getElementById("cf-body");
   const hint = document.getElementById("cf-ledger-hint");
+  moreButton("cf-more", "cf", 0, "");
   if (f === "all") {
     hint.textContent = "（在上方「查看投资者」选一个投资者，看他的明细账本）";
     body.innerHTML = `<tr><td class="empty" colspan="6">选一个投资者查看流水账</td></tr>`;
@@ -5329,9 +5922,12 @@ function renderCashflow(pos, realizedByTx) {
     ev.push({ date: dv.date, k: 3, label: `股息 ${dv.ticker}`, in: dv.total, out: 0 });
   ev.sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
   let bodyHtml = ev.length ? "" : `<tr><td class="empty" colspan="6">这个投资者还没有任何记录</td></tr>`;
-  let bal = 0;
+  let bal = 0, at = 0;
+  const older = tableSort.has("cf-body") ? 0 : Math.max(0, ev.length - cfShow);   // 照栏目排序的时候全部画，才排得对
+  moreButton("cf-more", "cf", older, "更早的");
   for (const e of ev) {
     bal += (e.in || 0) - (e.out || 0);
+    if (at++ < older) continue;   // 余额照全部算，只是更早的先不画
     bodyHtml += `<tr>
       <td>${e.date}</td><td>${e.label}</td>
       <td class="num pos">${e.in ? fmtN(e.in) : ""}</td>
@@ -5350,8 +5946,24 @@ function download(filename, text, type) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
-function exportJSON() {
-  download(`portfolio-backup-${today()}.json`, JSON.stringify(db, null, 2), "application/json");
+// 浏览器只留最近两个星期的每日快照 -> 备份要齐全，先向云端拿全部
+async function exportJSON() {
+  let snapshots = db.snapshots || [], short = !!cloudBase;
+  if (cloudReady()) {
+    setCloudStatus("⬇️ 正在向云端拿齐每日快照，好了会自动下载…");
+    try {
+      const j = await cloudCall({ action: "load" }, "⬇️ 导出备份", true);
+      if (j && !j.error && j.data) {
+        const mine = new Set(snapshots.map(r => r.id));
+        snapshots = [...(j.data.snapshots || []).filter(r => !mine.has(r.id)), ...snapshots];
+        short = false;
+      }
+    } catch (e) {}
+  }
+  download(`portfolio-backup-${today()}.json`, JSON.stringify({ ...db, snapshots }, null, 2), "application/json");
+  if (!short) { if (cloudReady()) setCloudStatus("✓ 备份已下载，资料齐全"); return; }
+  setCloudStatus("⚠️ 备份已下载，但云端暂时连不上，每日快照只有最近两个星期");
+  alert("备份已下载。\n\n投资者、交易、股息、出入金都齐全；但云端暂时连不上，每日快照只有最近两个星期。要全部的话，等一下再导出一次。");
 }
 function exportCSV() {
   const { realizedByTx, costByTx } = computePortfolio();
@@ -5385,9 +5997,17 @@ function importJSON(ev) {
     try {
       const d = JSON.parse(reader.result);
       if (!Array.isArray(d.transactions) || !Array.isArray(d.dividends)) throw new Error("bad format");
-      if (!confirm(`导入会覆盖现有数据（${d.clients ? d.clients.length : 0} 个投资者、${d.transactions.length} 笔交易、${d.dividends.length} 笔股息）。继续？`)) return;
-      localStorage.setItem(STORE_KEY, JSON.stringify(d));
-      db = load();
+      if (fastShown) { alert("正在跟云端同步最新资料（通常几秒钟），同步好再导入一次。这次什么都没改。"); return; }
+      const noStaff = !Array.isArray(d.staff), nd = normalizeDb(d);   // 先看，normalizeDb 会补上空的
+      if (noStaff) nd.staff = db.staff || [];   // 备份里没有员工名单 -> 留着现在的
+      if (cloudBase) nd.snapshots = nd.snapshots.filter(r => String(r.date || "") >= cloudBase.cut);   // 旧的快照云端本来就有
+      // 先算会删掉什么，讲清楚；删很多要打字才做（V3-46）
+      const df = diffData(cloudBase || db, nd), del = (...l) => l.reduce((n, k) => n + (df.t[k] ? df.t[k].del.length : 0), 0), big = editsTooBig(df);
+      const nc = del("clients"), nr = del("transactions", "dividends", "cashflows"), lost = [nc ? `${nc} 位投资者` : "", nr ? `${nr} 笔交易 / 股息 / 出入金` : ""].filter(Boolean).join("、");
+      const say = `导入会用这份备份盖掉现在的资料（备份里有 ${nd.clients.length} 位投资者、${nd.transactions.length} 笔交易、${nd.dividends.length} 笔股息）。\n\n${lost ? `⚠️ 备份里没有的会从云端删掉：${lost}。` : "交易、股息、出入金都不会少。"}`;
+      if (!(big ? typedOk(say, "导入") : confirm(say + "\n\n继续？"))) return;
+      db = nd;
+      bulkOk = big;   // 他打字确认过 -> 准一次删很多
       ensureAccounts();
       save();
       alert("导入成功！");
@@ -5396,10 +6016,19 @@ function importJSON(ev) {
   reader.readAsText(file);
   ev.target.value = "";
 }
+// 会删很多的动作：要打字才做，光按「确定」不够
+function typedOk(say, word) {
+  const t = prompt(`${say}\n\n真的要做，请打「${word}」两个字：`);
+  if (t === null) return false;
+  if (t.trim() === word) return true;
+  alert(`打的字不是「${word}」，没有做，什么都没改。`);
+  return false;
+}
 function clearAll() {
-  if (!confirm("⚠️ 确定清空全部数据（包括所有投资者和交易）？此操作不可恢复！建议先导出 JSON 备份。")) return;
-  if (!confirm("再确认一次：真的要删除所有记录？")) return;
-  db = { version: 2, clients: [], settings: { ...DEFAULT_SETTINGS }, transactions: [], dividends: [], cashflows: [], prices: {}, symbols: {}, exdiv: null, ipo: null, ent: null };
+  if (fastShown) { blockEarlySave(); return; }
+  if (!typedOk(`⚠️ 清空会从云端删掉全部 ${db.clients.length} 位投资者、${db.transactions.length} 笔交易，还有全部股息和出入金。不可以还原，请先导出 JSON 备份。`, "清空")) return;
+  bulkOk = true;
+  db = { ...emptyDb(), staff: db.staff || [] };   // 以前少了户口那张表：画面会停住、也没有送上云端。员工名单不是客户资料，留着
   save();
 }
 
@@ -5525,16 +6154,23 @@ function pfBuild(cid) {
   if (!days.length && from <= today) { let d = lastQuoteTime ? mytDateOf(lastQuoteTime) : today; while (!pfWeekday(d)) d = addDays(d, -1); days.push(d); }   // 只有週末记的交易 -> 先画在上一个交易日
   // 每个交易日期的持仓状态：用同一个 computePortfolio，只喂「到那天为止」的交易
   const txDates = [...new Set(txs.map(t => t.date))].sort();
-  const states = {};
+  // 每天只重算那天有买卖的那几支，其余的照前一天（各支股互不影响）：1,654 笔那位 455 -> 60 毫秒（V3-46）
+  const states = {}, byTk = {}, dayTk = {};
+  for (const t of txs) { (byTk[t.ticker] = byTk[t.ticker] || []).push(t); (dayTk[t.date] = dayTk[t.date] || new Set()).add(t.ticker); }
   const allTx = db.transactions;
   try {
-    for (const D of txDates) { db.transactions = txs.filter(t => t.date <= D); states[D] = computePortfolio().pos; }
+    let prev = {};
+    for (const D of txDates) {
+      const cur = { ...prev };
+      for (const tk of dayTk[D]) { db.transactions = byTk[tk].filter(t => t.date <= D); Object.assign(cur, computePortfolio().pos); }
+      states[D] = prev = cur;
+    }
   } finally { db.transactions = allTx; }
   const divs = db.dividends.filter(d => d.clientId === cid).sort((a, b) => a.date.localeCompare(b.date));
   // 买进 / 卖出的钱记在「它开始影响持股的那一天」= 交易日期当天或之後第一个交易日。
   // （有交易日期落在週末，例如 2026-09-05 星期六 —— 以前直接漏掉，期初 + 盈亏 + 买卖就对不上期末）
   const firstDayOnOrAfter = d => { let lo = 0, hi = days.length - 1, at = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (days[m] >= d) { at = m; hi = m - 1; } else lo = m + 1; } return at; };
-  const BUY = days.map(() => 0), SELL = days.map(() => 0), XIN = days.map(() => false);
+  const BUY = days.map(() => 0), SELL = days.map(() => 0), XIN = days.map(() => false), XOUT = days.map(() => false);
   for (const t of txs) {
     if (t.date > today) continue;
     let k = firstDayOnOrAfter(t.date);
@@ -5542,10 +6178,11 @@ function pfBuild(cid) {
     if (isXferIn(t) && !XFER_IPO_NOTE.test(t.note)) XIN[k] = true;   // 转入：照原来的成本记，转入前的涨跌会落在这一天 -> 画面要讲
     if (t.type === "buy") BUY[k] += netAmount(t);
     else if (t.type === "sell") SELL[k] += netAmount(t);
+    else if (isTransfer(t) && xferAway(t)) { SELL[k] += xferAwayCost(t); XOUT[k] = true; }   // 转去别家：钱等於拿走成本那么多；还没卖的涨跌也跟着走 -> 画面要讲
   }
   const BAD = new Set(txs.map(t => t.ticker).filter(tk => pf.bad.has(db.symbols[tk])));
   const CAL = !BAD.size || txs.some(t => { const c = pf.closes[db.symbols[t.ticker]]; return c && c.d.length && c.d[0] <= from && c.d[c.d.length - 1] >= days[Math.max(0, days.length - 2)]; });
-  const h = { cid, days, from, XIN, BAD, CAL, NONE: [], V: [], Cp: [], PL: [], D: [], MISS: [], BUY, SELL, pos: {}, DAY: [], SKIP: [], PLT: {} };
+  const h = { cid, days, from, XIN, XOUT, BAD, CAL, NONE: [], V: [], Cp: [], PL: [], D: [], MISS: [], BUY, SELL, pos: {}, DAY: [], SKIP: [], PLT: {} };
   let si = -1, di = 0, divCum = 0, heldPrev = [];
   for (let k = 0; k < days.length; k++) {
     const day = days[k], last = k === days.length - 1;
@@ -5650,7 +6287,7 @@ function pfRenderOverview() {
     <div class="pf-m" style="margin-top:12px">股票组合价值</div>
     <div class="pf-big num">RM ${pfNf(h.V[L], 0)}</div>
     <div class="pf-today num"><span class="pf-m">${day === t ? "今天" : `${pfDate(day)}（星期${pfDow(day)}）`}</span>${pfWait(h) ? `<span class="pf-m">等现价更新</span>`
-      : `<b class="${pfCls(h.DAY[L])}">${none ? "—" : pfS(h.DAY[L])}</b>${pct && `<span class="${pfCls(h.DAY[L])}">${pct}</span>`}${skip.length ? `<span class="pf-m">没算 ${pfNames(skip)}（没有价可比）</span>` : ""}${h.XIN[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有转入的股票，赚亏包括转入前的涨跌</span>` : ""}`}</div>
+      : `<b class="${pfCls(h.DAY[L])}">${none ? "—" : pfS(h.DAY[L])}</b>${pct && `<span class="${pfCls(h.DAY[L])}">${pct}</span>`}${skip.length ? `<span class="pf-m">没算 ${pfNames(skip)}（没有价可比）</span>` : ""}${h.XIN[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有转入的股票，赚亏包括转入前的涨跌</span>` : ""}${h.XOUT[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有股票转去别家券商，它还没卖的涨跌从那天起不算在这里</span>` : ""}`}</div>
     <div class="pf-row"><span>买卖赚的</span><span class="pf-pl num ${pfCls(pl)}">${pfS(pl)}${total == null ? "" : ` (${pfPc(total)})`}</span></div>
     <div class="pf-m num">从 ${pfDate(h.from, true)} 第一笔交易到现在</div>
     <div class="pf-split num">
@@ -5749,18 +6386,19 @@ function pfRenderCal() {
     const [y, m] = cur.split("-").map(Number), me = ms[m - 1], idx = {}, off = pfWait(h);
     for (let i = 0; i <= L; i++) if (h.days[i].startsWith(cur) && !(off && i === L)) idx[h.days[i]] = i;
     const max = Math.max(1, ...Object.values(idx).map(i => Math.abs(h.DAY[i])));
-    let cells = "一二三四五".split("").map(x => `<span>${x}</span>`).join(""), n = 0; const bad = new Set(), xin = [];
+    let cells = "一二三四五".split("").map(x => `<span>${x}</span>`).join(""), n = 0; const bad = new Set(), xin = [], xout = [];
     for (let d = 1, end = new Date(Date.UTC(y, m, 0)).getUTCDate(); d <= end; d++) {
       const day = `${cur}-${String(d).padStart(2, "0")}`, w = new Date(day + "T00:00:00Z").getUTCDay(), i = idx[day];
       if (w === 0 || w === 6) continue;
       if (!n++) cells += `<div class="pad"></div>`.repeat(w - 1);
       if (i == null) { cells += `<div class="no"><small>${d}</small>${day > h.from && day < mytNow().date ? "<small>—</small>" : ""}</div>`; continue; }
-      h.SKIP[i].forEach(t => bad.add(t)); if (h.XIN[i]) xin.push(d);
+      h.SKIP[i].forEach(t => bad.add(t)); if (h.XIN[i]) xin.push(d); if (h.XOUT[i]) xout.push(d);
       cells += `<div${day === h.days[L] ? ` class="now"` : ""} ${pfTint(h.DAY[i], max)}><small>${d}</small><b>${h.NONE[i] ? "—" : pfShort(h.DAY[i])}</b></div>`;
     }
     title = `${y} 年 ${m} 月`; sum = me.empty ? 0 : me.pl; no = me.empty || me.no; body = `<div class="pf-day">${cells}</div>`;
     if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${pfNames([...bad])} 有些日子没有价，那几格没算进去，所以每天加起来不等于整个月。</div>`;
     if (xin.length) note += `<div class="pf-cap pf-m">${xin.join("、")} 日有转入的股票，${xin.length > 1 ? "那几天" : "那天"}的赚亏包括转入前的涨跌。</div>`;
+    if (xout.length) note += `<div class="pf-cap pf-m">${xout.join("、")} 日有股票转去别家券商，它还没卖的涨跌从${xout.length > 1 ? "那几天" : "那天"}起不算在这里。</div>`;
   } else {
     const div = pf.cal === "v", v = x => div ? x.dv : x.pl, max = Math.max(1, ...live.filter(x => div || !x.no).map(x => Math.abs(v(x))));
     title = `${cur} 年`; sum = live.reduce((s, x) => s + v(x), 0); no = !div && live.length > 0 && pfCant(h, live[0].a, live[live.length - 1].b);
@@ -6241,7 +6879,7 @@ function importApex() {
     extra[pk(r)] = (extra[pk(r)] || 0) - r.qty;
   }
   let added = 0, updated = 0, replaced = 0;
-  const touched = [], lines = [];
+  const touched = [], lines = {};   // lines：名字 -> 他的那几笔（没选顾客的时候下面的表是空的，讯息要讲记到谁）
   // 取代：先删掉那几笔手打的（每组删一次），下面再把单据这几笔记进去
   const dropIds = new Set(picked.filter(r => r.state === "hand").flatMap(r => r.handIds));
   if (dropIds.size) { replaced = dropIds.size; db.transactions = db.transactions.filter(t => !dropIds.has(t.id)); }
@@ -6258,7 +6896,8 @@ function importApex() {
       added++;
     }
     touched.push({ clientId: r.acct.clientId, accountId: r.acct.id, ticker: r.ticker });
-    lines.push(`${r.type === "buy" ? "买" : "卖"} ${r.ticker} ${r.qty.toLocaleString()}`);
+    const who = clientLabel(clientById(r.acct.clientId));
+    (lines[who] = lines[who] || []).push(`${r.type === "buy" ? "买" : "卖"} ${r.ticker} ${r.qty.toLocaleString()}`);
   }
   // 记住股名配对（下次不再问）；新股票的代码存进 db.symbols，不然抓不到价
   for (const [name, m] of Object.entries(S.map)) {
@@ -6270,7 +6909,7 @@ function importApex() {
   if (fastShown) return;
   apexLog(apexEntry("已导入", { picked, added, replaced, updated }));
   closeApex();
-  const msg = `✓ ${added ? `已导入 ${added} 笔` : ""}${replaced ? `（其中取代了 ${replaced} 笔手打的）` : ""}${added && updated ? "、" : ""}${updated ? `已更新 ${updated} 笔的费用` : ""}：${lines.join("、")}`;
+  const msg = `✓ ${added ? `已导入 ${added} 笔` : ""}${replaced ? `（其中取代了 ${replaced} 笔手打的）` : ""}${added && updated ? "、" : ""}${updated ? `已更新 ${updated} 笔的费用` : ""}：${Object.entries(lines).map(([w, l]) => `${w} ${l.join("、")}`).join("；")}`;
   document.getElementById("apex-status").textContent = msg;
   document.getElementById("t-preview").textContent = msg;
   if (!fastShown) openRecheck(touched);   // 补记的是旧日期的话，红股 / 股息可能要跟着改（V3-09）
@@ -7169,7 +7808,7 @@ function importShots() {
   closeShots();
   const by = {};
   for (const r of picked) by[r.ticker] = (by[r.ticker] || 0) + 1;
-  const msg = `✓ 已导入截图里的 ${picked.length} 笔交易：${Object.entries(by).map(([t, n]) => `${t} ${n} 笔`).join("、")}`;
+  const msg = `✓ 已导入截图里的 ${picked.length} 笔交易（${clientLabel(clientById(S.acct.clientId))}）：${Object.entries(by).map(([t, n]) => `${t} ${n} 笔`).join("、")}`;
   document.getElementById("apex-status").textContent = msg;
   document.getElementById("t-preview").textContent = msg;
   openRecheck([...new Set(picked.map(r => r.ticker))].map(ticker => ({ clientId: S.acct.clientId, accountId: S.acct.id, ticker })));   // 旧日期：红股 / 股息可能要跟着改（V3-09）
@@ -7365,6 +8004,7 @@ function initTableSort() {
         else if (st.dir === 1) tableSort.set(tbody.id, { col: i, dir: -1 });
         else tableSort.delete(tbody.id);        // 点第三下 = 取消排序
         drawSortArrows(table, tbody.id);
+        if (tbody.id === "cf-body") renderAll();   // 账本平常只画最近 300 笔：排序要先把全部画出来
         applyTableSort(tbody);
       };
     });
@@ -7478,7 +8118,8 @@ if (viewerRole === "client") applyClientModeUI(); // 上次是投资者登入，
 if (!cloud.token) showAuthScreen(); // 没有后备密钥 -> 先显示登入/注册页（Google 自动登入成功会收起）
 // 旧资料没有股票户口 -> 建预设户口并把旧记录归位。数字不会变，只是多了一层归属。
 // 一定要放在这里（helpers 定义之后），放在 db 那一行会碰到 const 的暂时死区。
-if (ensureAccounts()) localStorage.setItem(STORE_KEY, JSON.stringify(db));
+if (ensureAccounts()) storeEdits();
+storeNote();
 leaderBeat();   // 先决定这个分页是不是主分页（开机後面的自动存档要靠它决定谁来存）
 renderCloudLog();
 if (!PORTFOLIO_FOR_CLIENTS) document.body.classList.add("pf-hide-clients");   // 组合页对账完才开放给投资者
@@ -7498,7 +8139,7 @@ const SelPick = (() => {
   const handheld = touch || /Android|iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // 最後那个是 iPad
   // 手机、平板还没用真机试过 -> 先用回原本的清单，免得打不开、选不到东西。网址加 ?list=1 才开（记在这台手机），?list=0 关掉
   const ask = new URLSearchParams(location.search).get("list");
-  if (ask === "1") localStorage.setItem("list-touch", "1"); else if (ask === "0") localStorage.removeItem("list-touch");
+  if (ask === "1") lsSet("list-touch", "1"); else if (ask === "0") localStorage.removeItem("list-touch");
   const on = !handheld || localStorage.getItem("list-touch") === "1";
   const FEW = 6;   // 这么少就不用打字：手机不弹键盘
   const norm = t => String(t).normalize("NFKC").toLowerCase();
