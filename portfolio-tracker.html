@@ -227,6 +227,7 @@
   .pf-split b { display: block; font-size: 15px; overflow-wrap: anywhere; }
   .pf-sum { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
   .pf-warn { margin-top: 12px; font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--pf-warn); background: rgba(230,126,34,.10); }
+  .pf-warn.due { border-color: var(--red); background: rgba(231,76,60,.14); }
   .pf-cap { font-size: 13px; margin-top: 8px; }
   .pf-cap:empty { display: none; }
   .pf-cap i, .pf-wi { color: var(--pf-warn); font-style: normal; }
@@ -2724,6 +2725,14 @@ function mytNow() {
 }
 const localToday = () => mytNow().date;
 
+// 没有上市的凭单（V3-51）：没有股价是正常的，不是代码错，所以不当「缺价」、不去抓价。
+// 转换价、到期日来自 YTL、YTL Power 官网的凭单转换页和表格（2026-12-30 看过）。1 张换 1 股，到期那天下午 5 点前要办。
+const UNLISTED = [
+  { tk: "YTL-UW", code: "4677UW", of: "YTL", price: 1.5, exp: "2028-06-02" },
+  { tk: "YTLPOWR-UW", code: "6742UW", of: "YTLPOWR", price: 2.45, exp: "2028-06-02" },
+];
+const unlisted = tk => UNLISTED.find(u => u.tk === tk || u.code === String(db.symbols[tk] || "").replace(/\.KL$/i, ""));
+
 // ---------- 每日净值快照（按户口记，一天一笔）----------
 // 为什么按户口不按投资者：户口可以往上加总成投资者或券商，反过来拆不回来。
 // 为什么 pricedCost 要另外存：报酬率必须是 (value − pricedCost) ÷ pricedCost，
@@ -3336,7 +3345,7 @@ function renderAll() {
       cost += p.cost;
       const pr = db.prices[p.ticker];
       if (pr) { const mv = pr.price * p.qty; value += mv; unreal += mv - p.cost; priced += p.cost; }
-      else if (!missing.includes(p.ticker)) missing.push(p.ticker);
+      else if (!unlisted(p.ticker) && !missing.includes(p.ticker)) missing.push(p.ticker);
     }
     return { cost, value, unreal, priced, missing, hasPrice: priced > 0 || value > 0 };
   };
@@ -3358,7 +3367,7 @@ function renderAll() {
     const xfer = canTransfer(p) ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openTransfer('${posKey(p)}')" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : "";
     return `<tr><td style="padding-left:${indent}px"><b>${p.ticker}</b>${rTag}${extra || ""}${xfer}${rEnd}</td><td class="hint">${code || "-"}</td>
       <td class="num">${p.qty.toLocaleString()}</td><td class="num">${(p.cost / p.qty).toFixed(4)}</td><td class="num">${fmtN(p.cost)}</td>
-      <td class="num">${pr ? pr.price.toFixed(4) : "-"}</td><td class="num">${pr ? fmtN(mv) : "-"}</td>
+      <td class="num">${pr ? pr.price.toFixed(4) : unlisted(p.ticker) ? "没有上市" : "-"}</td><td class="num">${pr ? fmtN(mv) : "-"}</td>
       <td class="num">${pr ? `<span class="${pnlClass(u)}">${pnlFmt(u)}</span>` : "-"}</td>
       <td class="num">${pr ? (p.cost > 0 ? `<span class="${pnlClass(u)}">${(u / p.cost * 100).toFixed(2)}%</span>` : `<span class="hint">白拿</span>`) : "-"}</td></tr>`;
   };
@@ -4638,7 +4647,7 @@ async function fetchQuotes(symbols) {
 async function fetchAllPrices(auto) {
   const status = document.getElementById("p-status");
   const { pos } = computePortfolio();
-  const heldTickers = [...new Set(Object.values(pos).filter(p => p.qty > 0).map(p => p.ticker))];
+  const heldTickers = [...new Set(Object.values(pos).filter(p => p.qty > 0).map(p => p.ticker))].filter(tk => !unlisted(tk));
   const mapped = heldTickers.filter(tk => db.symbols[tk]);
   const missing = heldTickers.filter(tk => !db.symbols[tk]);
   if (!mapped.length) { if (!auto) status.textContent = "没有 counter 设了 Bursa 代码，先在下面逐个保存代码。"; return false; }
@@ -6112,7 +6121,7 @@ async function pfComputeOne(cid) {
   if (!txs.length) { root.innerHTML = `<div class="pf-empty">这位投资者还没有交易记录。</div>`; return; }
   const from = txs.reduce((m, t) => t.date < m ? t.date : m, "9999-12-31");
   if (from > mytNow().date) { pf.hist = null; pf.day = mytNow().date; root.innerHTML = `<div class="pf-empty">这位投资者的交易日期都在将来（最早 ${pfDate(from, true)}），到了那天才画得出来。${viewerRole === "client" ? "" : "日期打错的话，请到「交易」页改。"}</div>`; pfStatus(""); return; }
-  const syms = [...new Set(txs.map(t => db.symbols[t.ticker]).filter(Boolean))];
+  const syms = [...new Set(txs.filter(t => !unlisted(t.ticker)).map(t => db.symbols[t.ticker]).filter(Boolean))];
   const err = await pfLoadCloses(syms, from);
   if (pf.clientId !== cid) return;   // 抓价的时候换了人：不画，外面会替新的那位再来一次
   const old = pf.hist, was = old && old.cid === cid ? old.days[old.days.length - 1] : "";
@@ -6199,7 +6208,7 @@ function pfBuild(cid) {
       if (!(p.qty > 1e-9)) continue;
       held.push(p.ticker);
       const px = pfPrice(p.ticker, day, last);
-      if (px == null) { if (!miss.includes(p.ticker)) miss.push(p.ticker); continue; }
+      if (px == null) { if (!unlisted(p.ticker) && !miss.includes(p.ticker)) miss.push(p.ticker); continue; }
       v += p.qty * px; cp += p.cost;
       plt[p.ticker] += p.qty * px - p.cost;
     }
@@ -6207,7 +6216,7 @@ function pfBuild(cid) {
     const skip = [...new Set([...miss, ...(k ? h.MISS[k - 1] : [])])];
     let dd = 0; for (const tk in plt) if (!skip.includes(tk)) dd += plt[tk] - (h.PLT[tk] || 0);
     h.DAY.push(dd); h.SKIP.push(skip); h.PLT = plt;
-    h.NONE.push(held.length + heldPrev.length > 0 && [...held, ...heldPrev].every(tk => skip.includes(tk)) && Math.round(dd) === 0); heldPrev = held;
+    h.NONE.push(held.length + heldPrev.length > 0 && [...held, ...heldPrev].every(tk => skip.includes(tk) || unlisted(tk)) && Math.round(dd) === 0); heldPrev = held;
     h.V.push(v); h.Cp.push(cp); h.PL.push(v - cp + r); h.D.push(divCum); h.MISS.push(miss);
   }
   h.pos = si >= 0 ? states[txDates[si]] : {};
@@ -6297,7 +6306,14 @@ function pfRenderOverview() {
       <div><span class="pf-m">收到股息</span><b class="gold">${pfS(h.D[L], "")}</b></div>
     </div>
     <div class="pf-row pf-sum"><span>连股息一共赚</span><span class="pf-pl num ${pfCls(all)}">${pfS(all)}</span></div>
-    ${miss.length ? `<div class="pf-warn"><b><span class="pf-wi">⚠</span> ${miss.length} 支抓不到现价：${miss.join("、")}</b>。成本 ${pfRm(missCost, 0)} 没算进市值，也没算进赚亏和 %，免得少算成亏钱。</div>` : ""}`;
+    ${miss.length ? `<div class="pf-warn"><b><span class="pf-wi">⚠</span> ${miss.length} 支抓不到现价：${miss.join("、")}</b>。成本 ${pfRm(missCost, 0)} 没算进市值，也没算进赚亏和 %，免得少算成亏钱。</div>` : ""}${[...new Set(Object.values(h.pos).filter(p => p.qty > 1e-9).map(p => p.ticker))].map(pfUnlisted).join("")}`;
+}
+// 没有上市的凭单：写转换价和到期日；到期前 90 天起变红色。不写值多少钱、该不该换（V3-51）
+function pfUnlisted(tk) {
+  const u = unlisted(tk); if (!u) return "";
+  const t = mytNow(), left = Math.round((Date.parse(u.exp) - Date.parse(t.date)) / 86400000), over = left < 0 || (left === 0 && t.mins >= 17 * 60), d = pfDate(u.exp, true);
+  return `<div class="pf-warn${left <= 90 ? " due" : ""}">${over ? `<b>${tk} 已经在 ${d} 到期作废。</b>`
+    : `${left <= 90 ? `<b>${left ? `还有 ${left} 天到期` : "今天到期"}。</b>` : ""}<b>${tk} 没有上市，所以没有股价。</b>转换价 RM&nbsp;${pfNf(u.price)}，1 张换 1 股 ${u.of}。<b>${d} 下午 5 点到期，过了就作废。</b>`}市值和赚亏没有算它。</div>`;
 }
 
 function pfRangeStart(h, r) {
@@ -6440,7 +6456,7 @@ function pfRenderHolds() {
     : `<div class="pf-hd"><span>股票 / 占比</span><span>市值 / 股数</span><span>现价 / 成本</span><span>赚亏</span></div>` + list.map(x => {
       const no = x.px == null, u = no ? null : x.mv - x.cost, w = !no && h.V[L] > 0 ? x.mv / h.V[L] * 100 : 0;
       const tag = rightsOf.has(pf.clientId + "|" + x.tk) ? "附加股 " : "";
-      return `<div class="pf-st"><div><b>${x.tk}</b><small>${tag}${no ? `<span class="pf-wi">⚠ 没有价</span>` : `占 ${pfNf(w, 1)}%`}</small>${no ? "" : `<div class="pf-w" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></div>`}</div>
+      return `<div class="pf-st"><div><b>${x.tk}</b><small>${tag}${no ? unlisted(x.tk) ? "没有上市" : `<span class="pf-wi">⚠ 没有价</span>` : `占 ${pfNf(w, 1)}%`}</small>${no ? "" : `<div class="pf-w" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></div>`}</div>
         <div><b>${no ? "—" : pfNf(x.mv, 0)}</b><small>${x.qty.toLocaleString()}</small></div>
         <div><b>${no ? "—" : pfPx(x.px)}</b><small>${pfPx(x.cost / x.qty)}</small></div>
         <div class="${no ? "" : pfCls(u)}"><b>${no ? "—" : pfS(u, "")}</b><small>${no ? "" : x.cost > 0 ? pfPc(u / x.cost) : "成本 0"}</small></div></div>`;
