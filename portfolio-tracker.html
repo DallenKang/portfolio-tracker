@@ -121,6 +121,7 @@
   th, td { padding: 9px 11px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border); white-space: nowrap; }
   th { background: var(--card2); color: var(--muted); font-weight: 500; }
   td.num, th.num { text-align: right; }
+  #cf-body td:nth-child(2) { white-space: normal; }   /* 账本的「项目」太长就换行，不用左右滑才看到余额（V3-50） */
   tr:last-child td { border-bottom: none; }
   .table-wrap { overflow-x: auto; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 10px; }
   .empty { color: var(--muted); text-align: center; padding: 24px !important; }
@@ -1010,7 +1011,7 @@
     </div>
     <p class="net-preview" id="cf-said" style="display:none"></p>
     <p class="hint">⚠️ 上方的「股票 Counter」筛选对这一页不生效 —— 出入金跟个别股票无关，只算一支股票的话余额会是假的。<br>
-    只需手动记「入金」和「出金」。买卖、股息会自动算进账本（不用重复输入）。买卖盈亏、户口总值会一起显示。</p>
+    只需手动记「入金」和「出金」。买卖会自动算进账本。股息是进自己的银行，所以算在赚亏里，不算在现金余额里。买卖盈亏、户口总值会一起显示。</p>
   </div>
 
   <div class="cards">
@@ -1023,7 +1024,7 @@
     <div class="card"><div class="label">现金余额 Cash Balance</div><div class="value" id="cf-cash">-</div></div>
     <div class="card"><div class="label">市值 Market Value</div><div class="value" id="cf-mv">-</div></div>
     <div class="card"><div class="label">户口总值 Account Equity</div><div class="value" id="cf-equity">-</div></div>
-    <div class="card"><div class="label" id="cf-true-label">真正赚亏 True P/L（总值−净入金−转入＋转出）</div><div class="value" id="cf-true">-</div></div>
+    <div class="card"><div class="label" id="cf-true-label">真正赚亏 True P/L（总值＋股息−净入金−转入＋转出）</div><div class="value" id="cf-true">-</div></div>
   </div>
 
   <h2 class="section">账本 Passbook <span class="hint" id="cf-ledger-hint" style="font-weight:400"></span></h2>
@@ -2936,7 +2937,7 @@ function isTransfer(t) { return t.type === "transfer_out" || t.type === "transfe
 // 「转入」= 股份进到这个户口，但钱不是从这个户口出：别家券商转过来、IPO（「IPO是顾客从自己的银行先扣钱的」）。
 // 存法（不改後台、不改 computePortfolio / calcFees）：type 照旧 "buy"、佣金 / 印花 / 清算 0（成本 = 股数 × 价格，以後卖出照样算盈亏）；
 // note 结尾加固定记号 XFER_IN_TAG。V3-35 截图导入的 IPO（note「券商 日期 时间 IPO」）也算转入。
-// 出入金页：现金不扣转入；真正赚亏 = 户口总值 −（净入金 + 转入股票的成本）
+// 出入金页：现金不扣转入、不加股息；真正赚亏 = 户口总值 + 股息 −（净入金 + 转入股票的成本 − 转出股票的成本）
 const XFER_IN_TAG = "[转入]";
 const XFER_IPO_NOTE = /^券商 \S+ \S+ IPO$/;
 function isXferIn(t) { const n = String((t && t.note) || ""); return !!t && t.type === "buy" && (n.endsWith(XFER_IN_TAG) || XFER_IPO_NOTE.test(n)); }
@@ -5879,10 +5880,10 @@ function renderCashflow(pos, realizedByTx) {
     } }
   for (const dv of db.dividends) if (matchFilter(dv.clientId, dv.accountId)) div += dv.total;
   for (const p of Object.values(pos)) if (matchFilter(p.clientId, p.accountId)) { realised += p.realized; if (p.qty > 0) { const pr = db.prices[p.ticker]; if (pr) mv += pr.price * p.qty; else mvKnown = false; } }
-  const cash = dep - wd - buyNet + sellNet + div;
+  const cash = dep - wd - buyNet + sellNet;   // 股息不算：是进顾客自己的银行，没有进股票户口（Dallen 2026-12-29，V3-50）
   const equity = cash + mv;
   const netDep = dep - wd;
-  const trueP = equity - (netDep + xin - xaway);   // 真正赚亏 = 户口总值 −（净入金 + 转入股票的成本 − 转出股票的成本）（V3-38、V3-46）。没有转进转出的，跟以前一模一样
+  const trueP = equity + div - (netDep + xin - xaway);   // 真正赚亏 = 户口总值 + 股息 −（净入金 + 转入股票的成本 − 转出股票的成本）（V3-38、V3-46、V3-50）。股息不在现金里，但是是投资的回酬，要加
   document.getElementById("cf-dep").textContent = fmt(dep);
   document.getElementById("cf-wd").textContent = fmt(wd);
   document.getElementById("cf-xin").textContent = fmt(xin);
@@ -5919,7 +5920,7 @@ function renderCashflow(pos, realizedByTx) {
     else { const r = realizedByTx[t.id]; ev.push({ date: t.date, k: 2, label: `卖出 ${t.ticker} ${t.qty.toLocaleString()}` + (r !== undefined ? `（已实现 ${pnlFmt(r)}）` : ""), in: n, out: 0 }); }
   }
   for (const dv of db.dividends) if (dv.clientId === f && matchAccountFilter(dv.accountId))
-    ev.push({ date: dv.date, k: 3, label: `股息 ${dv.ticker}`, in: dv.total, out: 0 });
+    ev.push({ date: dv.date, k: 3, label: `股息 ${dv.ticker} ${CCY} ${fmtN(dv.total)}（进自己的银行，不涉及现金）`, in: 0, out: 0 });   // V3-50
   ev.sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
   let bodyHtml = ev.length ? "" : `<tr><td class="empty" colspan="6">这个投资者还没有任何记录</td></tr>`;
   let bal = 0, at = 0;
