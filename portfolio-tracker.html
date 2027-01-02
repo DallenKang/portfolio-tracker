@@ -2016,9 +2016,9 @@ function renderCloudLog() {
   const box = document.getElementById("cloud-log"); if (!box) return;
   const { days, rows, n } = cloudLogText();
   box.innerHTML = `<summary>云端连线纪录（本机最近 ${n} 笔失败，给 auditor 看）</summary>
-    <div class="hint" style="margin:6px 0">${days.length ? days.slice(0, 7).join("<br>") : "还没有纪录"}</div>
+    <div class="hint" style="margin:6px 0">${days.length ? days.slice(0, 7).map(esc).join("<br>") : "还没有纪录"}</div>
     ${rows.length ? `<div class="wrap"><table><thead><tr><th>时间（马来西亚）</th><th>动作</th><th>失败类型</th><th>花了</th><th>第几次</th></tr></thead><tbody>`
-      + rows.map(r => `<tr>${r.split(" | ").map(c => `<td>${c}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>` : ""}
+      + rows.map(r => `<tr>${r.split(" | ").map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("") + `</tbody></table></div>` : ""}
     <button type="button" class="action small ghost" style="margin-top:8px" onclick="copyCloudLog(this)">复制纪录</button>`;
 }
 async function copyCloudLog(btn) {
@@ -2692,6 +2692,13 @@ function retryGsi() {
 }
 
 // ---------- Helpers ----------
+// 别人打进来的字（名字、电话、户口号码、券商、股票名、编号、日期、备注…）放进画面一律过 esc：只当字，不会变成程式跑起来（V3-53）
+// 按钮里的用 jsArg：onclick="f(${jsArg(id)})"。只用 esc 挡不住，因为浏览器会先把 &#39; 变回 ' 才当程式跑
+// 名字本身不改（db 里照原样）；只在放进 innerHTML 那一刻过一次。textContent / value / alert 不用
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = x => { const s = String(x ?? ""); return /[&<>"']/.test(s) ? s.replace(/[&<>"']/g, c => ESC[c]) : s; };   // 先看有没有：几乎都没有，快很多
+const jsStr = x => "'" + JSON.stringify(String(x ?? "")).slice(1, -1).replace(/'/g, "\\'") + "'";
+const jsArg = x => esc(jsStr(x));
 const NF2 = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // 跟 toLocaleString 一样的字，只是不用每次重新准备（几千个数字差很多）
 const fmtN = n => NF2.format(Number(n));
 const fmt = n => CCY + " " + fmtN(n);
@@ -3190,12 +3197,12 @@ function renderAll() {
   const filterSel = document.getElementById("clientFilter");
   const prevFilter = filterSel.value || "all";
   filterSel.innerHTML = `<option value="all">全部投资者 All Investors</option>` +
-    clientsSorted().map(c => `<option value="${c.id}">${clientLabel(c)}</option>`).join("");
+    clientsSorted().map(c => `<option value="${esc(c.id)}">${esc(clientLabel(c))}</option>`).join("");
   filterSel.value = [...filterSel.options].some(o => o.value === prevFilter) ? prevFilter : "all";
   if (viewerRole === "client" && db.clients.length) filterSel.value = db.clients[0].id; // 投资者只能看自己
 
   // 投资者下拉
-  const clientOpts = clientsSorted().map(c => `<option value="${c.id}">${clientPickLabel(c)}</option>`).join("");
+  const clientOpts = clientsSorted().map(c => `<option value="${esc(c.id)}">${esc(clientPickLabel(c))}</option>`).join("");
   const tSel = document.getElementById("t-client"), vSel = document.getElementById("v-client"), cfSel = document.getElementById("cf-client");
   const tPrev = tSel.value, vPrev = vSel.value, cfPrev = cfSel.value;
   tSel.innerHTML = clientOpts || "<option value=''>请先添加投资者</option>";
@@ -3209,7 +3216,7 @@ function renderAll() {
   // 户口管理表单的投资者下拉（投资者模式只有自己一个，直接锁住）
   const aSel = document.getElementById("a-client");
   const aPrev = aSel.value;
-  aSel.innerHTML = clientsSorted().map(c => `<option value="${c.id}">${clientLabel(c)}</option>`).join("")
+  aSel.innerHTML = clientsSorted().map(c => `<option value="${esc(c.id)}">${esc(clientLabel(c))}</option>`).join("")
                    || "<option value=''>请先添加投资者</option>";
   if ([...aSel.options].some(o => o.value === aPrev)) aSel.value = aPrev;
   else if (filterSel.value !== "all") aSel.value = filterSel.value;
@@ -3221,7 +3228,7 @@ function renderAll() {
   const brPrev = brSel.value;
   const brokers = [...new Set(db.accounts.filter(a => matchClientFilter(a.clientId)).map(acctBroker))].sort();
   brSel.innerHTML = `<option value="all">全部券商 All Brokers</option>`
-    + brokers.map(b => `<option value="${b}">${b}</option>`).join("");
+    + brokers.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
   brSel.value = [...brSel.options].some(o => o.value === brPrev) ? brPrev : "all";
 
   // 户口筛选【跟着券商串联】：选了 CGS，这里就只出现 CGS 的户口
@@ -3230,14 +3237,14 @@ function renderAll() {
   const acctList = acctsByClientName(db.accounts.filter(a => matchClientFilter(a.clientId)
     && (brSel.value === "all" || acctBroker(a) === brSel.value)));
   acctSel.innerHTML = `<option value="all">全部户口 All Accounts</option>` +
-    acctList.map(a => `<option value="${a.id}">${acctLabel(a)}${filterSel.value === "all" ? " · " + clientLabel(clientById(a.clientId)) : ""}</option>`).join("");
+    acctList.map(a => `<option value="${esc(a.id)}">${esc(acctLabel(a))}${esc(filterSel.value === "all" ? " · " + clientLabel(clientById(a.clientId)) : "")}</option>`).join("");
   acctSel.value = [...acctSel.options].some(o => o.value === acctPrev) ? acctPrev : "all";
 
   // 股票筛选：跟着投资者+户口的范围走，放在持仓渲染之前才套得到
   const stockSel = document.getElementById("stockFilter");
   const stockPrev = stockSel.value || "all";
   const stockList = [...new Set(db.transactions.filter(t => matchFilter(t.clientId, t.accountId)).map(t => t.ticker))].sort();
-  stockSel.innerHTML = `<option value="all">全部股票 All</option>` + stockList.map(t => `<option>${t}</option>`).join("");
+  stockSel.innerHTML = `<option value="all">全部股票 All</option>` + stockList.map(t => `<option>${esc(t)}</option>`).join("");
   stockSel.value = [...stockSel.options].some(o => o.value === stockPrev) ? stockPrev : "all";
   const stockF = stockSel.value;
   const matchStock = tk => stockF === "all" || tk === stockF;
@@ -3276,24 +3283,24 @@ function renderAll() {
   db.transactions.forEach(t => acctTx[t.accountId] = (acctTx[t.accountId] || 0) + 1);
   for (const c of clientsSorted()) {
     const accts = accountsForClient(c.id);
-    cBodyHtml += `<tr><td><b>${c.code || "-"}</b></td><td><b>${c.name}</b></td><td>${c.email || "-"}</td><td>${c.phone || "-"}</td>
+    cBodyHtml += `<tr><td><b>${esc(c.code || "-")}</b></td><td><b>${esc(c.name)}</b></td><td>${esc(c.email || "-")}</td><td>${esc(c.phone || "-")}</td>
       <td>${accts.length ? `<span class="hint">${accts.length} 个户口</span>` : `<span class="hint" style="color:var(--gold)">还没有户口</span>`}</td>
       <td class="num">${txCount[c.id] || 0}</td>
-      <td style="white-space:nowrap"><button class="action small ghost" onclick="editClient('${c.id}')">编辑</button>
-          <button class="action small ghost" onclick="openAddAccount('${c.id}')">＋ 加户口</button>
-          ${looksDup(c) ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="startMerge('${c.id}')" title="他可能是既有客户重复注册 —— 并回他原本那一位"><span class="ic i-merge" aria-hidden="true"></span> 合并</button>` : ""}
-          <button class="action danger small" onclick="delClient('${c.id}')">删除</button></td></tr>`;
+      <td style="white-space:nowrap"><button class="action small ghost" onclick="editClient(${jsArg(c.id)})">编辑</button>
+          <button class="action small ghost" onclick="openAddAccount(${jsArg(c.id)})">＋ 加户口</button>
+          ${looksDup(c) ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="startMerge(${jsArg(c.id)})" title="他可能是既有客户重复注册 —— 并回他原本那一位"><span class="ic i-merge" aria-hidden="true"></span> 合并</button>` : ""}
+          <button class="action danger small" onclick="delClient(${jsArg(c.id)})">删除</button></td></tr>`;
     // 他的户口一个一行，就在他名字底下（以前在总览另一张表、新的排最底，加了看不到）
     for (const a of accts) {
       const incomplete = !String(a.broker || "").trim() || !String(a.accountNo || "").trim();
-      cBodyHtml += `<tr class="acct-sub${a.id === flashAcctId ? " flash" : ""}" id="acctrow-${a.id}"><td></td>
-        <td colspan="3" style="padding-left:18px">🏦 <span class="acct-tag">${acctLabel(a)}</span>${incomplete ? ` <span class="hint" style="color:var(--gold)">← 资料不全</span>` : ""}</td>
-        <td>${rateLabel(a)} · 最低 ${fmt(a.minBrokerage || 0)} · ${a.costMethod === "fifo" ? "FIFO" : "Average"}</td>
+      cBodyHtml += `<tr class="acct-sub${a.id === flashAcctId ? " flash" : ""}" id="acctrow-${esc(a.id)}"><td></td>
+        <td colspan="3" style="padding-left:18px">🏦 <span class="acct-tag">${esc(acctLabel(a))}</span>${incomplete ? ` <span class="hint" style="color:var(--gold)">← 资料不全</span>` : ""}</td>
+        <td>${esc(rateLabel(a))} · 最低 ${fmt(a.minBrokerage || 0)} · ${a.costMethod === "fifo" ? "FIFO" : "Average"}</td>
         <td class="num">${acctTx[a.id] || 0}</td>
         <td style="white-space:nowrap">${incomplete
-          ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="openEditAccount('${a.id}')">⚠️ 补资料</button>`
-          : `<button class="action small ghost" onclick="openEditAccount('${a.id}')">编辑</button>`}
-          <button class="action danger small" onclick="delAccount('${a.id}')">删除</button></td></tr>`;
+          ? `<button class="action small" style="background:var(--gold);color:#1a1a1a" onclick="openEditAccount(${jsArg(a.id)})">⚠️ 补资料</button>`
+          : `<button class="action small ghost" onclick="openEditAccount(${jsArg(a.id)})">编辑</button>`}
+          <button class="action danger small" onclick="delAccount(${jsArg(a.id)})">删除</button></td></tr>`;
     }
   }
   cBody.innerHTML = cBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
@@ -3309,12 +3316,12 @@ function renderAll() {
   let warnHtml = "";
   if (suspects.length) {
     warnHtml += `<p style="margin:0;font-size:15px"><b>⚠️ 有 ${suspects.length} 位自助注册但一笔记录都没有</b> —— 很可能是既有客户重复注册（他原本那份在另一行，所以他登入看到一片空白）。</p>
-      <p class="hint" style="margin:6px 0 0">${suspects.map(c => `<b>${c.name}</b>${c.phone ? `（${c.phone}）` : ""}`).join(" · ")}
+      <p class="hint" style="margin:6px 0 0">${suspects.map(c => `<b>${esc(c.name)}</b>${c.phone ? `（${esc(c.phone)}）` : ""}`).join(" · ")}
       <br>确认是重复的话，在他那一行按【合并】。真的是新客户就不用理。</p>`;
   }
   if (orphans.length) {
     warnHtml += `<p style="margin:${suspects.length ? "12px" : "0"} 0 0;font-size:15px"><b>⚠️ 有 ${orphans.length} 位有交易、但 Gmail 和电话都空着</b> —— 他们自己去注册时系统认不出他们，就会变成上面那种情况。</p>
-      <p class="hint" style="margin:6px 0 0">${orphans.map(c => `<b>${c.name}</b>（${recs[c.id]} 笔）`).join(" · ")}
+      <p class="hint" style="margin:6px 0 0">${orphans.map(c => `<b>${esc(c.name)}</b>（${recs[c.id]} 笔）`).join(" · ")}
       <br><b>发注册链接给他们之前，先把 Gmail 填上</b>（填了 Gmail 他直接按 Sign In 就进得去，不用注册，也就不会认错人）。</p>`;
   }
   dupWarn.innerHTML = warnHtml;
@@ -3355,17 +3362,17 @@ function renderAll() {
     + `<td class="num">${m.hasPrice && m.priced > 0 ? `<span class="${pnlClass(m.unreal)}">${(m.unreal / m.priced * 100).toFixed(2)}%</span>` : "-"}</td>`;
   const missRow = (miss, indent) => miss.length
     ? `<tr class="subtotal"><td colspan="9" style="padding-left:${indent}px;color:var(--gold);font-weight:400;font-size:12.5px">
-        ⚠️ ${miss.length} 支无现价（${miss.join("、")}）未计入市值与未实现盈亏；% 只算有现价的部分</td></tr>` : "";
+        ⚠️ ${miss.length} 支无现价（${esc(miss.join("、"))}）未计入市值与未实现盈亏；% 只算有现价的部分</td></tr>` : "";
   const rightsOf = rightsSet();
   const stockRow = (p, indent, extra) => {
     const isR = rightsOf.has((p.clientId || p.cid) + "|" + p.ticker);
     const rTag = isR ? ` <span class="acct-tag" style="color:var(--gold);border-color:rgba(241,196,15,.4)">附加股</span>` : "";
-    const rEnd = isR && !extra ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openRightsEnd('${posKey(p)}')" title="到期没认购、或已经认购了：从持仓拿走，盈亏 0">附加股完结</button>` : "";
+    const rEnd = isR && !extra ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openRightsEnd(${jsArg(posKey(p))})" title="到期没认购、或已经认购了：从持仓拿走，盈亏 0">附加股完结</button>` : "";
     const pr = db.prices[p.ticker];
     const mv = pr ? pr.price * p.qty : 0, u = pr ? mv - p.cost : 0;
     const code = (db.symbols[p.ticker] || "").replace(/\.KL$/i, "");
-    const xfer = canTransfer(p) ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openTransfer('${posKey(p)}')" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : "";
-    return `<tr><td style="padding-left:${indent}px"><b>${p.ticker}</b>${rTag}${extra || ""}${xfer}${rEnd}</td><td class="hint">${code || "-"}</td>
+    const xfer = canTransfer(p) ? `<button class="action small ghost" style="margin-left:8px;padding:1px 7px" onclick="openTransfer(${jsArg(posKey(p))})" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : "";
+    return `<tr><td style="padding-left:${indent}px"><b>${esc(p.ticker)}</b>${rTag}${extra || ""}${xfer}${rEnd}</td><td class="hint">${esc(code || "-")}</td>
       <td class="num">${p.qty.toLocaleString()}</td><td class="num">${(p.cost / p.qty).toFixed(4)}</td><td class="num">${fmtN(p.cost)}</td>
       <td class="num">${pr ? pr.price.toFixed(4) : unlisted(p.ticker) ? "没有上市" : "-"}</td><td class="num">${pr ? fmtN(mv) : "-"}</td>
       <td class="num">${pr ? `<span class="${pnlClass(u)}">${pnlFmt(u)}</span>` : "-"}</td>
@@ -3388,7 +3395,7 @@ function renderAll() {
     for (const p of mine) (byBroker[acctBroker(accountById(p.accountId))] ||= []).push(p);
     const brokerNames = Object.keys(byBroker).sort();
     const acctCount = new Set(mine.map(p => p.accountId)).size;
-    hBodyHtml += `<tr class="client-header"><td colspan="9">👤 ${clientLabel(c)}
+    hBodyHtml += `<tr class="client-header"><td colspan="9">👤 ${esc(clientLabel(c))}
       <span class="hint">　${brokerNames.length} 间券商 · ${acctCount} 个交易户口</span></td></tr>`;
 
     if (holdView === "stock") {
@@ -3399,7 +3406,7 @@ function renderAll() {
         const list = byTicker[tk];
         const qty = list.reduce((s, x) => s + x.qty, 0), cost = list.reduce((s, x) => s + x.cost, 0);
         const brokers = [...new Set(list.map(x => acctBroker(accountById(x.accountId))))];
-        const from = `<span class="hint" style="margin-left:8px">来自 ${list.length} 个户口（${brokers.join("、")}）</span>`;
+        const from = `<span class="hint" style="margin-left:8px">来自 ${list.length} 个户口（${esc(brokers.join("、"))}）</span>`;
         hBodyHtml += stockRow({ cid, ticker: tk, qty, cost, accountId: list[0].accountId }, 14, from);
       }
     } else {
@@ -3408,8 +3415,8 @@ function renderAll() {
         const bId = `hb-${cid}-${bn.replace(/[^A-Za-z0-9]/g, "")}`;
         const open = holdOpen[bId] !== undefined ? holdOpen[bId] : (bn === brokerNames[0] && !holdFolded());
         const nAcct = new Set(bList.map(p => p.accountId)).size;
-        hBodyHtml += `<tr class="broker-header" onclick="toggleBroker('${bId}', ${open})" style="cursor:pointer">
-          <td colspan="4"><span style="display:inline-block;width:14px">${open ? "▾" : "▸"}</span>🏦 <b>${bn}</b>
+        hBodyHtml += `<tr class="broker-header" onclick="toggleBroker(${jsArg(bId)}, ${open})" style="cursor:pointer">
+          <td colspan="4"><span style="display:inline-block;width:14px">${open ? "▾" : "▸"}</span>🏦 <b>${esc(bn)}</b>
             <span class="hint">　${nAcct} 个户口</span></td>${numCell(mB)}</tr>`;
         if (!open) continue;
         const byAcct = {};
@@ -3417,26 +3424,26 @@ function renderAll() {
         for (const aid of Object.keys(byAcct)) {
           const a = accountById(aid), aList = byAcct[aid], mA = measure(aList);
           hBodyHtml += `<tr class="acct-header"><td colspan="9" style="padding-left:26px">
-            <span class="acct-tag">${a ? (a.accountNo || "（无账号）") : "?"}</span>
-            ${a && a.acctType ? `<span class="acct-tag">${a.acctType}</span>` : ""}
-            <span class="acct-tag" style="color:var(--gold);border-color:rgba(241,196,15,.4);background:rgba(241,196,15,.08)">${a ? rateLabel(a) : ""} · 最低 ${fmt(a ? (a.minBrokerage || 0) : 0)}</span>
+            <span class="acct-tag">${esc(a ? (a.accountNo || "（无账号）") : "?")}</span>
+            ${a && a.acctType ? `<span class="acct-tag">${esc(a.acctType)}</span>` : ""}
+            <span class="acct-tag" style="color:var(--gold);border-color:rgba(241,196,15,.4);background:rgba(241,196,15,.08)">${esc(a ? rateLabel(a) : "")} · 最低 ${fmt(a ? (a.minBrokerage || 0) : 0)}</span>
             <span class="acct-tag">${a && a.costMethod === "fifo" ? "FIFO" : "Average"}</span></td></tr>`;
           for (const p of aList.sort((x, y) => x.ticker.localeCompare(y.ticker))) hBodyHtml += stockRow(p, 46);
-          hBodyHtml += `<tr class="subtotal"><td colspan="4" style="padding-left:46px">户口合计 · ${a ? (a.accountNo || acctLabel(a)) : "?"}</td>${numCell(mA)}</tr>`;
+          hBodyHtml += `<tr class="subtotal"><td colspan="4" style="padding-left:46px">户口合计 · ${esc(a ? (a.accountNo || acctLabel(a)) : "?")}</td>${numCell(mA)}</tr>`;
           hBodyHtml += missRow(mA.missing, 46);
         }
-        hBodyHtml += `<tr class="subtotal"><td colspan="4" style="padding-left:26px"><b>${bn} 合计</b></td>${numCell(mB)}</tr>`;
+        hBodyHtml += `<tr class="subtotal"><td colspan="4" style="padding-left:26px"><b>${esc(bn)} 合计</b></td>${numCell(mB)}</tr>`;
       }
     }
-    hBodyHtml += `<tr class="subtotal"><td colspan="4"><b>合计 Total · ${clientLabel(c)}</b></td>${numCell(mAll)}</tr>`;
+    hBodyHtml += `<tr class="subtotal"><td colspan="4"><b>合计 Total · ${esc(clientLabel(c))}</b></td>${numCell(mAll)}</tr>`;
     hBodyHtml += missRow(mAll.missing, 14);
   }
   hBody.innerHTML = pickFirst ? pickRow(9) : hBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
   // 股票下拉（全局）
   const allTickers = [...new Set(db.transactions.map(t => t.ticker))].sort();
   const heldTickers = [...new Set(Object.values(pos).filter(p => p.qty > 0).map(p => p.ticker))].sort();
-  document.getElementById("p-ticker").innerHTML = heldTickers.map(t => `<option>${t}</option>`).join("") || "<option value=''>（无持仓）</option>";
-  document.getElementById("tickerList").innerHTML = allTickers.map(t => `<option value="${t}">`).join("");
+  document.getElementById("p-ticker").innerHTML = heldTickers.map(t => `<option>${esc(t)}</option>`).join("") || "<option value=''>（无持仓）</option>";
+  document.getElementById("tickerList").innerHTML = allTickers.map(t => `<option value="${esc(t)}">`).join("");
   fillDivTickers(pos);
   fillSymbol();
   renderExDiv(pos);
@@ -3511,12 +3518,12 @@ function renderAll() {
     const r = realizedByTx[t.id];
     const runQ = runAfter[t.id];
     tBodyHtml += `<tr${t.id === flashTxId ? ` class="flash-row"` : ""}>
-      <td${viewerRole !== "client" && t.createdAt ? ` title="输入时间 ${fmtStamp(t.createdAt)}" style="cursor:help;text-decoration:underline dotted"` : ""}>${t.date}</td><td>${clientLabel(c)}</td><td><b>${t.ticker}</b></td>
+      <td${viewerRole !== "client" && t.createdAt ? ` title="输入时间 ${fmtStamp(t.createdAt)}" style="cursor:help;text-decoration:underline dotted"` : ""}>${esc(t.date)}</td><td>${esc(clientLabel(c))}</td><td><b>${esc(t.ticker)}</b></td>
       <td>${t.type === "bonus"
-        ? `<span class="badge" style="background:rgba(241,196,15,0.18);color:var(--gold)" title="${t.note || "红股/拆股"}">${bonusName(t)}</span>`
-        : isRightsEnd(t) ? `<span class="badge" style="background:rgba(139,152,165,0.18);color:var(--muted)" title="${t.note}">附加股完结</span>`
-        : isTransfer(t) ? `<span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">🔁 ${xferText(t)}</span>`
-        : `<span class="badge ${t.type}">${t.type === "buy" ? "买入" : "卖出"}</span>${intradayTx[t.id] ? ` <span class="badge" style="background:rgba(155,89,182,0.18);color:#bb8fce">即日</span>` : ""}`}</td>
+        ? `<span class="badge" style="background:rgba(241,196,15,0.18);color:var(--gold)" title="${esc(t.note || "红股/拆股")}">${esc(bonusName(t))}</span>`
+        : isRightsEnd(t) ? `<span class="badge" style="background:rgba(139,152,165,0.18);color:var(--muted)" title="${esc(t.note)}">附加股完结</span>`
+        : isTransfer(t) ? `<span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">🔁 ${esc(xferText(t))}</span>`
+        : `<span class="badge ${esc(t.type)}">${t.type === "buy" ? "买入" : "卖出"}</span>${intradayTx[t.id] ? ` <span class="badge" style="background:rgba(155,89,182,0.18);color:#bb8fce">即日</span>` : ""}`}</td>
       <td class="num">${t.qty.toLocaleString()}</td>
       <td class="num">${runQ < 0 ? `<span class="neg">⚠ ${runQ.toLocaleString()}</span>` : runQ.toLocaleString()}</td>
       <td class="num">${t.price.toFixed(4)}</td>
@@ -3526,10 +3533,10 @@ function renderAll() {
       <td class="num">${r !== undefined ? `<span class="${pnlClass(r)}">${pnlFmt(r)}</span>` : "-"}</td>
       <td class="num">${isRightsEnd(t) && !r ? "-" : plPct(r, costByTx[t.id])}</td>
       <td style="white-space:nowrap">${isTransfer(t)
-        ? (viewerRole === "client" ? "" : `<button class="action small ghost" onclick="openTransfer(null, '${pairOf(t)}')" title="转仓只能改日期、股数"><span class="ic i-pencil" aria-hidden="true"></span> ${xferAway(t) ? "改转出" : "改转仓"}</button> <button class="action danger small" onclick="delTransfer('${pairOf(t)}')">删除</button>`)
+        ? (viewerRole === "client" ? "" : `<button class="action small ghost" onclick="openTransfer(null, ${jsArg(pairOf(t))})" title="转仓只能改日期、股数"><span class="ic i-pencil" aria-hidden="true"></span> ${xferAway(t) ? "改转出" : "改转仓"}</button> <button class="action danger small" onclick="delTransfer(${jsArg(pairOf(t))})">删除</button>`)
         : `${t.type === "bonus" && !isRights(t)
-        ? `<button class="action small ghost" onclick="editBonusQty('${t.id}')" title="红股 / 凭单只能改股数"><span class="ic i-pencil" aria-hidden="true"></span> 改股数</button>`
-        : `<button class="action small ghost" onclick="editTx('${t.id}')"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button>`} <button class="action danger small" onclick="delTx('${t.id}')">删除</button>`}</td></tr>`;
+        ? `<button class="action small ghost" onclick="editBonusQty(${jsArg(t.id)})" title="红股 / 凭单只能改股数"><span class="ic i-pencil" aria-hidden="true"></span> 改股数</button>`
+        : `<button class="action small ghost" onclick="editTx(${jsArg(t.id)})"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button>`} <button class="action danger small" onclick="delTx(${jsArg(t.id)})">删除</button>`}</td></tr>`;
   }
   tBody.innerHTML = tBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 
@@ -3553,9 +3560,9 @@ function renderAll() {
     const c = clientById(d.clientId);
     divTotal += d.total;
     if (d.date === today()) { divToday += d.total; todayRows.push(d); }
-    vBodyHtml += `<tr><td>${d.date}</td><td>${clientLabel(c)}</td><td><span class="acct-tag">${acctLabel(accountById(d.accountId))}</span></td><td><b>${d.ticker}</b>${String(d.id).startsWith("adv") ? ` <span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">自动</span>` : ""}</td>
+    vBodyHtml += `<tr><td>${esc(d.date)}</td><td>${esc(clientLabel(c))}</td><td><span class="acct-tag">${esc(acctLabel(accountById(d.accountId)))}</span></td><td><b>${esc(d.ticker)}</b>${String(d.id).startsWith("adv") ? ` <span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">自动</span>` : ""}</td>
       <td class="num">${fmtN(d.perShare)}</td><td class="num">${d.qty.toLocaleString()}</td><td class="num gold">${fmtN(d.total)}</td>
-      <td><button class="action small ghost del-soft" onclick="delDiv('${d.id}')">删除</button></td></tr>`;
+      <td><button class="action small ghost del-soft" onclick="delDiv(${jsArg(d.id)})">删除</button></td></tr>`;
   }
   vBody.innerHTML = pickFirst ? pickRow(8) : vBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 
@@ -3569,9 +3576,9 @@ function renderAll() {
       const keys = Object.keys(byAcct).sort((a, b) =>
         acctLabel(accountById(a)).localeCompare(acctLabel(accountById(b))));
       const parts = keys.map(k =>
-        `<span class="acct-tag">${acctLabel(accountById(k))}</span> <b class="gold">${fmtN(byAcct[k])}</b>`);
+        `<span class="acct-tag">${esc(acctLabel(accountById(k)))}</span> <b class="gold">${fmtN(byAcct[k])}</b>`);
       divSum.style.display = "";
-      divSum.innerHTML = (stockF === "all" ? "全部股票" : `<b>${stockF}</b>`)
+      divSum.innerHTML = (stockF === "all" ? "全部股票" : `<b>${esc(stockF)}</b>`)
         + ` · ${dvs.length} 笔 · 合计 <b class="gold">${fmt(divTotal)}</b>`
         + (keys.length > 1 ? `<br><span class="hint">分户口：</span>${parts.join(" &nbsp; ")}` : "");
     }
@@ -3594,7 +3601,7 @@ function renderAll() {
   if (missBox) {
     if (missingTickers.length) {
       missBox.style.display = "";
-      missBox.innerHTML = `⚠️ <b>${missingTickers.length} 支无现价</b>（${missingTickers.join("、")}）—— `
+      missBox.innerHTML = `⚠️ <b>${missingTickers.length} 支无现价</b>（${esc(missingTickers.join("、"))}）—— `
         + `市值、未实现盈亏、总回报<b>都没算这几支</b>。持仓成本仍是完整的。<br>`
         + `<span class="hint">多半是 Bursa 代码填错或没填。去「持仓 Holdings」页填对代码就会自动抓价。</span>`;
     } else {
@@ -3610,7 +3617,7 @@ function renderAll() {
     let cost = 0, realized = 0, divs = 0;
     for (const p of Object.values(pos)) if (p.clientId === c.id) { cost += p.cost; realized += p.realized; }
     for (const d of db.dividends) if (d.clientId === c.id) divs += d.total;
-    dcBodyHtml += `<tr><td>${viewerRole === "client" ? `<b>${clientLabel(c)}</b>` : `<button type="button" class="name-link" onclick="pickClient('${c.id}')" title="只看他的资料">${clientLabel(c)}</button>`}</td><td>${accountsForClient(c.id).map(acctShort).join(" / ") || "-"}</td>
+    dcBodyHtml += `<tr><td>${viewerRole === "client" ? `<b>${esc(clientLabel(c))}</b>` : `<button type="button" class="name-link" onclick="pickClient(${jsArg(c.id)})" title="只看他的资料">${esc(clientLabel(c))}</button>`}</td><td>${esc(accountsForClient(c.id).map(acctShort).join(" / ") || "-")}</td>
       <td class="num">${fmtN(cost)}</td><td class="num"><span class="${pnlClass(realized)}">${pnlFmt(realized)}</span></td>
       <td class="num gold">${fmtN(divs)}</td></tr>`;
   }
@@ -3620,7 +3627,7 @@ function renderAll() {
   const dtBody = document.getElementById("d-today-body");
   dtBody.innerHTML = todayRows.length
     ? todayRows.map(d => { const c = clientById(d.clientId);
-        return `<tr><td>${clientLabel(c)}</td><td><b>${d.ticker}</b></td><td class="num">${fmtN(d.perShare)}</td><td class="num">${d.qty.toLocaleString()}</td><td class="num gold">${fmtN(d.total)}</td></tr>`; }).join("")
+        return `<tr><td>${esc(clientLabel(c))}</td><td><b>${esc(d.ticker)}</b></td><td class="num">${fmtN(d.perShare)}</td><td class="num">${d.qty.toLocaleString()}</td><td class="num gold">${fmtN(d.total)}</td></tr>`; }).join("")
     : `<tr><td class="empty" colspan="5">今天没有股息记录</td></tr>`;
 
   // 原始数据不在这里生成 —— 见 toggleRaw()。每次重画都把整份资料转文字塞进画面，是输入後要等的原因之一。
@@ -3663,7 +3670,7 @@ function renderStaffForm() {
   const wrap = document.getElementById("s-clients");
   const picked = new Set([...wrap.querySelectorAll("input:checked")].map(cb => cb.value)); // 重画时保留已勾的
   wrap.innerHTML = db.clients.length
-    ? clientsSorted().map(c => `<label><input type="checkbox" value="${c.id}"${picked.has(c.id) ? " checked" : ""}>${clientLabel(c)}</label>`).join("")
+    ? clientsSorted().map(c => `<label><input type="checkbox" value="${esc(c.id)}"${picked.has(c.id) ? " checked" : ""}>${esc(clientLabel(c))}</label>`).join("")
     : `<span class="hint">还没有投资者</span>`;
 }
 function saveStaff() {
@@ -3736,14 +3743,14 @@ function renderStaffTable() {
     if (s.role === "super" || !String(s.clients || "").trim() || s.clients === "*") scope = "<b>全部投资者</b>";
     else {
       const ids = String(s.clients).split(",").map(x => x.trim()).filter(Boolean);
-      const names = ids.map(id => { const c = clientById(id); return c ? (c.code || c.name) : `<span class="pnl-neg">${id}(已删)</span>`; });
+      const names = ids.map(id => { const c = clientById(id); return c ? esc(c.code || c.name) : `<span class="pnl-neg">${esc(id)}(已删)</span>`; });
       scope = `${names.length} 个：${names.join("、")}`;
     }
-    bodyHtml += `<tr><td>${s.email}</td><td><b>${s.name}</b></td>
+    bodyHtml += `<tr><td>${esc(s.email)}</td><td><b>${esc(s.name)}</b></td>
       <td><span class="role-badge ${s.role === "super" ? "role-super" : "role-staff"}">${s.role === "super" ? "SUPER" : "STAFF"}</span></td>
       <td>${scope}</td>
-      <td><button class="action small ghost" onclick="editStaff('${s.id}')">编辑</button>
-          <button class="action danger small" onclick="delStaff('${s.id}')">移除</button></td></tr>`;
+      <td><button class="action small ghost" onclick="editStaff(${jsArg(s.id)})">编辑</button>
+          <button class="action danger small" onclick="delStaff(${jsArg(s.id)})">移除</button></td></tr>`;
   }
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 }
@@ -3777,7 +3784,7 @@ function fillBrokerSelect(p = "a") {
   // 他自己填过的券商也要在清单里（只属于他自己，不回流给别人）
   const mine = [...new Set(db.accounts.map(a => (a.broker || "").trim()).filter(Boolean))];
   const list = [...new Set([...BROKERS, ...mine])];
-  sel.innerHTML = list.map(b => `<option value="${b}">${b}</option>`).join("")
+  sel.innerHTML = list.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join("")
     + `<option value="__other">其他 Others…</option>`;
   if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
   toggleBrokerOther(p);
@@ -3866,7 +3873,7 @@ function setAcctResult(msg, ok) {
   if (!el) return;
   if (!msg) { el.style.display = "none"; return; }
   el.style.display = "";
-  el.innerHTML = ok ? `<span class="pos">✓ ${msg}</span>` : `<span class="pnl-neg">⚠️ 没有存入 —— ${msg}</span>`;
+  el.innerHTML = ok ? `<span class="pos">✓ ${esc(msg)}</span>` : `<span class="pnl-neg">⚠️ 没有存入 —— ${esc(msg)}</span>`;
 }
 // 挡下来：跳讯息 + 那一格框红、光标放进去（他一改那格，红框就退掉）
 function acctFail(id, msg) {
@@ -3924,12 +3931,12 @@ function renderAccountsTable() {
   for (const a of rows) {
     const n = db.transactions.filter(t => t.accountId === a.id).length;
     const incomplete = !String(a.broker || "").trim() || !String(a.accountNo || "").trim();
-    bodyHtml += `<tr><td>${clientLabel(clientById(a.clientId))}</td>
-      <td><span class="acct-tag">${acctLabel(a)}</span>${incomplete ? ` <span class="hint" style="color:var(--gold)">← 资料不全</span>` : ""}</td>
-      <td>${rateLabel(a)}</td><td class="num">${fmt(a.minBrokerage || 0)}</td>
+    bodyHtml += `<tr><td>${esc(clientLabel(clientById(a.clientId)))}</td>
+      <td><span class="acct-tag">${esc(acctLabel(a))}</span>${incomplete ? ` <span class="hint" style="color:var(--gold)">← 资料不全</span>` : ""}</td>
+      <td>${esc(rateLabel(a))}</td><td class="num">${fmt(a.minBrokerage || 0)}</td>
       <td>${a.costMethod === "fifo" ? "FIFO" : "Average"}</td><td class="num">${n}</td>
-      <td><button class="action small ghost" onclick="editAccount('${a.id}')">编辑</button>
-          <button class="action danger small" onclick="delAccount('${a.id}')">删除</button></td></tr>`;
+      <td><button class="action small ghost" onclick="editAccount(${jsArg(a.id)})">编辑</button>
+          <button class="action danger small" onclick="delAccount(${jsArg(a.id)})">删除</button></td></tr>`;
   }
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 }
@@ -3941,16 +3948,16 @@ function fillAccountSelects() {
     if (!sel) continue;
     const prev = sel.value;
     const list = accountsForClient(cid);
-    sel.innerHTML = list.length ? list.map(a => `<option value="${a.id}">${acctLabel(a)}</option>`).join("")
+    sel.innerHTML = list.length ? list.map(a => `<option value="${esc(a.id)}">${esc(acctLabel(a))}</option>`).join("")
                                 : `<option value="">${viewerRole === "client" ? "（请先在总览加户口）" : "（请先在投资者页按「＋ 加户口」）"}</option>`;
     if (list.some(a => a.id === prev)) sel.value = prev;
   }
   // 上传券商截图用的户口（V3-20）：每次开网页都要自己选，不预设，免得截图记错人
   const ss = document.getElementById("shot-acct");
   if (ss) {
-    const prev = ss.value, esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
+    const prev = ss.value;
     ss.innerHTML = `<option value="">— 截图是哪个户口？（单据 PDF 不用选）—</option>`
-      + clientsSorted().map(c => accountsForClient(c.id).map(a => `<option value="${a.id}">${esc(clientLabel(c))} · ${esc(acctLabel(a))}</option>`).join("")).join("");
+      + clientsSorted().map(c => accountsForClient(c.id).map(a => `<option value="${esc(a.id)}">${esc(clientLabel(c))} · ${esc(acctLabel(a))}</option>`).join("")).join("");
     if (prev && accountById(prev)) ss.value = prev;
   }
 }
@@ -3981,7 +3988,7 @@ function setClientResult(msg, ok) {
   if (!el) return;
   if (!msg) { el.style.display = "none"; return; }
   el.style.display = "";
-  el.innerHTML = ok ? `<span class="pos">✓ ${msg}</span>` : `<span class="pnl-neg">⚠️ 没有存入 —— ${msg}</span>`;
+  el.innerHTML = ok ? `<span class="pos">✓ ${esc(msg)}</span>` : `<span class="pnl-neg">⚠️ 没有存入 —— ${esc(msg)}</span>`;
 }
 function failClient(msg) { alert(msg); setClientResult(msg, false); }
 
@@ -4001,9 +4008,9 @@ function startMerge(dupId) {
   const others = db.clients.filter(c => c.id !== dupId)
     .sort((a, b) => clientRecCount(b.id) - clientRecCount(a.id)); // 记录多的排前面，通常就是本尊
   sel.innerHTML = others.map(c =>
-    `<option value="${c.id}">${clientLabel(c)} — ${clientRecCount(c.id)} 笔记录${c.email ? "（已有 Gmail）" : ""}</option>`).join("");
+    `<option value="${esc(c.id)}">${esc(clientLabel(c))} — ${clientRecCount(c.id)} 笔记录${c.email ? "（已有 Gmail）" : ""}</option>`).join("");
   document.getElementById("merge-desc").innerHTML =
-    `要把 <b>${dup.name}</b>${dup.email ? `（${dup.email}）` : ""} 这一笔<b>重复注册</b>的记录，并进他原本那一位。`;
+    `要把 <b>${esc(dup.name)}</b>${dup.email ? `（${esc(dup.email)}）` : ""} 这一笔<b>重复注册</b>的记录，并进他原本那一位。`;
   document.getElementById("merge-card").style.display = "";
   previewMerge();
   document.getElementById("merge-card").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -4018,10 +4025,10 @@ function previewMerge() {
   if (!dup || !target) { box.textContent = ""; return; }
   const moves = clientRecCount(dup.id);
   const bits = [];
-  if (dup.email) bits.push(target.email ? `<span class="pnl-neg">Gmail 冲突：${clientLabel(target)} 已经有 ${target.email}</span>` : `Gmail <b>${dup.email}</b> → ${clientLabel(target)}`);
-  if (dup.phone) bits.push(target.phone ? `<span class="pnl-neg">电话冲突：${clientLabel(target)} 已经有 ${target.phone}</span>` : `电话 <b>${dup.phone}</b> → ${clientLabel(target)}`);
+  if (dup.email) bits.push(target.email ? `<span class="pnl-neg">Gmail 冲突：${esc(clientLabel(target))} 已经有 ${esc(target.email)}</span>` : `Gmail <b>${esc(dup.email)}</b> → ${esc(clientLabel(target))}`);
+  if (dup.phone) bits.push(target.phone ? `<span class="pnl-neg">电话冲突：${esc(clientLabel(target))} 已经有 ${esc(target.phone)}</span>` : `电话 <b>${esc(dup.phone)}</b> → ${esc(clientLabel(target))}`);
   if (moves) bits.push(`搬 <b>${moves}</b> 笔记录过去`);
-  bits.push(`然後<b>删掉</b>「${dup.name}」这一行`);
+  bits.push(`然後<b>删掉</b>「${esc(dup.name)}」这一行`);
   box.innerHTML = "会做的事：" + bits.join(" · ");
 }
 function doMergeClient() {
@@ -4552,19 +4559,19 @@ function renderTAccount(pos) {
     const ticker = k.split("|")[2];
     let bQty = 0, bNet = 0, sQty = 0, sNet = 0, bRows = "", sRows = "";
     for (const t of list) {
-      const row = `<div class="tacct-row"><span style="color:var(--muted)">${t.date}</span><span>${t.qty.toLocaleString()} @${t.price.toFixed(4)}</span></div>`;
+      const row = `<div class="tacct-row"><span style="color:var(--muted)">${esc(t.date)}</span><span>${t.qty.toLocaleString()} @${t.price.toFixed(4)}</span></div>`;
       if (t.type === "bonus") {
         bQty += t.qty;
-        bRows += `<div class="tacct-row"><span style="color:var(--muted)">${t.date}</span><span class="gold">${isRights(t) ? `+${t.qty.toLocaleString()} 附加股` : `🎁 +${t.qty.toLocaleString()} 红股`}</span></div>`;
+        bRows += `<div class="tacct-row"><span style="color:var(--muted)">${esc(t.date)}</span><span class="gold">${isRights(t) ? `+${t.qty.toLocaleString()} 附加股` : `🎁 +${t.qty.toLocaleString()} 红股`}</span></div>`;
       } else if (t.type === "buy") { bQty += t.qty; bNet += netAmount(t); bRows += row; }
       else if (t.type === "transfer_in") {
         bQty += t.qty;
-        bRows += `<div class="tacct-row"><span style="color:var(--muted)">${t.date}</span><span style="color:var(--blue)">🔁 +${t.qty.toLocaleString()} ${xferText(t)}</span></div>`;
+        bRows += `<div class="tacct-row"><span style="color:var(--muted)">${esc(t.date)}</span><span style="color:var(--blue)">🔁 +${t.qty.toLocaleString()} ${esc(xferText(t))}</span></div>`;
       } else if (t.type === "transfer_out") {
         sQty += t.qty;
-        sRows += `<div class="tacct-row"><span style="color:var(--muted)">${t.date}</span><span style="color:var(--blue)">🔁 −${t.qty.toLocaleString()} ${xferText(t)}</span></div>`;
+        sRows += `<div class="tacct-row"><span style="color:var(--muted)">${esc(t.date)}</span><span style="color:var(--blue)">🔁 −${t.qty.toLocaleString()} ${esc(xferText(t))}</span></div>`;
       } else if (isRightsEnd(t)) {   // 不是卖：不算进总卖
-        sRows += `<div class="tacct-row"><span style="color:var(--muted)">${t.date}</span><span style="color:var(--muted)">−${t.qty.toLocaleString()} 附加股完结</span></div>`;
+        sRows += `<div class="tacct-row"><span style="color:var(--muted)">${esc(t.date)}</span><span style="color:var(--muted)">−${t.qty.toLocaleString()} 附加股完结</span></div>`;
       }
       else { sQty += t.qty; sNet += netAmount(t); sRows += row; }
     }
@@ -4580,7 +4587,7 @@ function renderTAccount(pos) {
       ? `结余 ${p.qty.toLocaleString()} 股 · 平均成本 ${(p.cost / p.qty).toFixed(4)}${p.realized ? ` · 已实现 ${pnlFmt(p.realized)}${pct}` : ""}`
       : `结余 0 股 ✓ 平仓`;
     html += `<div class="tacct-card">
-      <div class="tacct-head"><span style="font-weight:600;font-size:15px"><b>${ticker}</b> <span class="acct-tag">${acctLabel(acct)}</span>${showClient ? ` <span class="hint">${clientLabel(c)}</span>` : ""}${canTransfer(pos[k]) ? ` <button class="action small ghost" style="padding:1px 7px" onclick="openTransfer('${k}')" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : ""}</span>${badge}</div>
+      <div class="tacct-head"><span style="font-weight:600;font-size:15px"><b>${esc(ticker)}</b> <span class="acct-tag">${esc(acctLabel(acct))}</span>${showClient ? ` <span class="hint">${esc(clientLabel(c))}</span>` : ""}${canTransfer(pos[k]) ? ` <button class="action small ghost" style="padding:1px 7px" onclick="openTransfer(${jsArg(k)})" title="搬到这位投资者的另一个户口"><span class="ic i-arrow-right-left" aria-hidden="true"></span> 转仓</button>` : ""}</span>${badge}</div>
       <div class="tacct-cols">
         <div class="tacct-col"><div style="color:var(--green);font-weight:600;margin-bottom:5px">买入 Buy</div>${bRows || `<div style="color:var(--muted)">—</div>`}</div>
         <div class="tacct-col right"><div style="color:var(--red);font-weight:600;margin-bottom:5px">卖出 Sell</div>${sRows || `<div style="color:var(--muted)">—</div>`}</div>
@@ -4852,12 +4859,12 @@ function renderExDiv(pos) {
       holderCell = `<span class="badge div" style="background:rgba(241,196,15,0.15);color:var(--gold)">★ 有投资者持有</span>`;
       for (const h of holders) {
         const c = clientById(h.clientId);
-        holderCell += `<div style="font-size:12px;margin-top:3px">${clientLabel(c)}: ${h.qty.toLocaleString()} 股${dps ? ` ≈ <b class="gold">RM ${fmtN(h.qty * dps)}</b>` : ""}</div>`;
+        holderCell += `<div style="font-size:12px;margin-top:3px">${esc(clientLabel(c))}: ${h.qty.toLocaleString()} 股${dps ? ` ≈ <b class="gold">RM ${fmtN(h.qty * dps)}</b>` : ""}</div>`;
       }
     }
     xBodyHtml += `<tr class="${holders.length ? "held" : ""}">
-      <td><b>${r.exDate}</b></td><td><b>${r.stock}</b></td><td class="num gold">${r.div}</td>
-      <td class="num">${r.price}</td><td>${r.ann}</td>
+      <td><b>${esc(r.exDate)}</b></td><td><b>${esc(r.stock)}</b></td><td class="num gold">${esc(r.div)}</td>
+      <td class="num">${esc(r.price)}</td><td>${esc(r.ann)}</td>
       <td>${holderCell}</td></tr>`;
   }
   xBody.innerHTML = xBodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
@@ -4944,7 +4951,7 @@ function renderEntitlements(pos) {
         const c = clientById(h.clientId);
         const extra = factor ? bonusExtra(h.qty, factor) : null;
         const can = isR && rt.length === 2 && rt[0] > 0 && rt[1] > 0 ? Math.floor(h.qty * rt[0] / rt[1] + 1e-6) : null;
-        who += `<div style="font-size:12px;margin-top:3px">${clientLabel(c)}: ${h.qty.toLocaleString()} 股`
+        who += `<div style="font-size:12px;margin-top:3px">${esc(clientLabel(c))}: ${h.qty.toLocaleString()} 股`
              + (extra !== null ? (extra >= 0 ? ` → <b class="gold">+${extra.toLocaleString()} 股</b>` : ` → <b class="neg">${extra.toLocaleString()} 股</b>`) : "")
              + (can !== null ? ` → 可认购 <b class="gold">${can.toLocaleString()} 股</b>` : "")
              + `</div>`;
@@ -4953,13 +4960,13 @@ function renderEntitlements(pos) {
     }
     const upcoming = r.iso && r.iso >= todayISO;
     bodyHtml += `<tr class="${holders.length ? "held" : ""}">
-      <td><b>${r.exDate || "-"}</b>${upcoming ? ` <span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">即将</span>` : ""}</td>
-      <td><b>${r.stock}</b></td>
-      <td>${isR ? `<b>附加股</b> <span class="hint">${r.type}</span>` : r.type}</td>
-      <td><b class="gold">${r.ratio || "-"}</b></td>
+      <td><b>${esc(r.exDate || "-")}</b>${upcoming ? ` <span class="badge" style="background:rgba(52,152,219,0.15);color:var(--blue)">即将</span>` : ""}</td>
+      <td><b>${esc(r.stock)}</b></td>
+      <td>${isR ? `<b>附加股</b> <span class="hint">${esc(r.type)}</span>` : esc(r.type)}</td>
+      <td><b class="gold">${esc(r.ratio || "-")}</b></td>
       <td class="num">${factor ? "×" + (Math.round(factor * 10000) / 10000) : "-"}</td>
-      <td class="num">${r.price || "-"}</td>
-      <td>${r.annDate || "-"}</td>
+      <td class="num">${esc(r.price || "-")}</td>
+      <td>${esc(r.annDate || "-")}</td>
       <td>${who}</td></tr>`;
   }
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
@@ -5116,7 +5123,6 @@ function divCount() {
 }
 function openDivReview() {
   if (!divPending.length && !divMismatch.length) return;
-  const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const total = divPending.reduce((a, x) => a + x.total, 0), flagged = divPending.filter(x => x.manual).length;
   const hasPend = divPending.length > 0;   // 没有漏记、只有「不一样」的时候：只列那几笔，「记进去」那些不出现（V3-31）
   if (hasPend) setTitle("div-title", "hand-coins", "漏记的股息"); else document.getElementById("div-title").textContent = "⚠️ 已记的股息跟 Pick@Stock 不一样";
@@ -5129,13 +5135,13 @@ function openDivReview() {
   for (const { x, i } of order) {
     const who = `${clientLabel(clientById(x.clientId))} · ${acctLabel(accountById(x.accountId))}`;
     if (who !== lastAcct) { html += `<div class="gold" style="margin:10px 0 2px;font-weight:600">${esc(who)}</div>`; lastAcct = who; }
-    html += `<label class="rc-item"><input type="checkbox" id="dv-${i}"${x.manual ? "" : " checked"} onchange="divCount()"><span><b>${esc(x.ticker)}</b> · 除息 ${x.date} · 每股 RM ${x.dps} × ${x.held.toLocaleString()} 股 = <b class="gold">RM ${fmtN(x.total)}</b>`
+    html += `<label class="rc-item"><input type="checkbox" id="dv-${i}"${x.manual ? "" : " checked"} onchange="divCount()"><span><b>${esc(x.ticker)}</b> · 除息 ${esc(x.date)} · 每股 RM ${x.dps} × ${x.held.toLocaleString()} 股 = <b class="gold">RM ${fmtN(x.total)}</b>`
       + (x.manual ? `<span class="neg" style="display:block">你可能已经用「存入」记过：${esc(x.manual)}</span>` : "") + `</span></label>`;
   }
   document.getElementById("div-list").innerHTML = html;
   document.getElementById("div-mism").innerHTML = !divMismatch.length ? "" : `<div class="neg" style="margin:12px 0 2px;font-weight:600">⚠️ ${divMismatch.length} 笔已经记的股息跟 Pick@Stock 不一样 —— 不会自动改，要改请到股息页</div>`
     + divMismatch.map((m, i) => `<div style="padding:9px 0;border-top:1px solid var(--border);font-size:13.5px;line-height:1.6"><b>${esc(clientLabel(clientById(m.clientId)))} · ${esc(acctLabel(accountById(m.accountId)))}</b><br>`
-      + `<b>${esc(m.ticker)}</b> · 除息 ${m.date} · 记了每股 RM ${m.rec.length > 1 ? `${m.rec.join(" + ")} = ${m.sum}` : m.sum} · Pick@Stock 写每股 <b>RM ${m.dps}</b> · ${m.qty.toLocaleString()} 股 = <b class="neg">${m.diff > 0 ? "少记" : "多记"} RM ${fmtN(Math.abs(m.diff))}</b>`
+      + `<b>${esc(m.ticker)}</b> · 除息 ${esc(m.date)} · 记了每股 RM ${m.rec.length > 1 ? `${m.rec.join(" + ")} = ${m.sum}` : m.sum} · Pick@Stock 写每股 <b>RM ${m.dps}</b> · ${m.qty.toLocaleString()} 股 = <b class="neg">${m.diff > 0 ? "少记" : "多记"} RM ${fmtN(Math.abs(m.diff))}</b>`
       + `<label style="display:flex;gap:8px;align-items:center;margin-top:4px;cursor:pointer"><input type="checkbox" id="dm-${i}" style="width:auto;min-width:0"><span class="hint" style="margin:0">我看过了，这笔没错，以後不再提醒</span></label></div>`).join("");
   document.getElementById("div-dismiss").checked = false;
   document.getElementById("div-dismiss").onchange = divCount;
@@ -5422,10 +5428,10 @@ function openRecheck(scope) {
   changes.forEach((c, i) => {
     const r = c.rec;
     const head = c.kind === "bonus"
-      ? `🎁 <b>${who(r)}</b> · <b>${r.ticker}</b> 红股（${r.date} 除权${r.note ? "，" + r.note : ""}）`
-      : `💰 <b>${who(r)}</b> · <b>${r.ticker}</b> 股息（${r.date} 除息，每股 RM ${r.perShare}）`;
+      ? `🎁 <b>${esc(who(r))}</b> · <b>${esc(r.ticker)}</b> 红股（${esc(r.date)} 除权${esc(r.note ? "，" + r.note : "")}）`
+      : `💰 <b>${esc(who(r))}</b> · <b>${esc(r.ticker)}</b> 股息（${esc(r.date)} 除息，每股 RM ${r.perShare}）`;
     const now = c.kind === "bonus" ? `${c.from.toLocaleString()} 股` : c.kind === "divadd" ? "这个户口没有记录" : `${c.from.toLocaleString()} 股 = RM ${fmtN(r.total)}`;
-    const want = c.kind === "divmove" ? `<b class="gold">改记到 ${acctLabel(accountById(c.toAcct))}：${c.to.toLocaleString()} 股 = RM ${fmtN(c.total)}</b>`
+    const want = c.kind === "divmove" ? `<b class="gold">改记到 ${esc(acctLabel(accountById(c.toAcct)))}：${c.to.toLocaleString()} 股 = RM ${fmtN(c.total)}</b>`
       : c.kind === "divadd" ? `<b class="gold">新增 ${c.to.toLocaleString()} 股 = RM ${fmtN(c.total)}</b>`
       : c.to === 0
       ? `<b class="neg">删除这笔</b>（${c.kind === "bonus" ? "除权" : "除息"}前没有持股）`
@@ -5531,14 +5537,14 @@ function openTransfer(srcKey, pair) {
   xferEdit = pair || null; xferSrc = src;
   const p = computePortfolio().pos[posKey(src)];
   const sel = document.getElementById("xfer-to");
-  sel.innerHTML = others.map(a => `<option value="${a.id}">${acctLabel(a)}</option>`).join("");
+  sel.innerHTML = others.map(a => `<option value="${esc(a.id)}">${esc(acctLabel(a))}</option>`).join("");
   sel.disabled = !!pair;                 // 改转仓只能改日期、股数
   sel.closest(".field").style.display = xferOnly ? "none" : "";
   if (inn) sel.value = inn.accountId;
   document.getElementById("xfer-date").value = out ? out.date : today();
   document.getElementById("xfer-qty").value = (out ? out.qty : (p ? p.qty : 0)).toLocaleString("en-US");
   if (pair) setTitle("xfer-title", "pencil", xferOnly ? "改「转出（别家券商）」（只能改日期、股数）" : "改转仓（只能改日期、股数）"); else setTitle("xfer-title", "arrow-right-left", "转仓");
-  document.getElementById("xfer-from").innerHTML = `<b>${clientLabel(clientById(src.clientId))}</b> · <b>${src.ticker}</b><br>从 <b>${acctLabel(accountById(src.accountId))}</b>`
+  document.getElementById("xfer-from").innerHTML = `<b>${esc(clientLabel(clientById(src.clientId)))}</b> · <b>${esc(src.ticker)}</b><br>从 <b>${esc(acctLabel(accountById(src.accountId)))}</b>`
     + (pair ? "" : (p && p.qty > 0 ? ` · 现在持有 ${p.qty.toLocaleString()} 股 · 平均成本 ${(p.cost / p.qty).toFixed(4)}` : ""));
   document.getElementById("xfer-ok").textContent = pair ? "保存修改" : "确定转仓";
   document.getElementById("xfer-modal").classList.add("show");
@@ -5604,8 +5610,7 @@ function openRightsEnd(key, id) {
   const old = id ? db.transactions.find(t => t.id === id) : null, p = computePortfolio().pos[key];
   if (!old && !(p && p.qty > 0)) { alert("这批附加股已经不在持仓里了。"); return; }
   rightsSrc = src; rightsEdit = old ? id : null;
-  const e = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
-  document.getElementById("rights-from").innerHTML = `<b>${e(clientLabel(clientById(clientId)))}</b> · ${e(acctLabel(accountById(accountId)))}<br><b>${e(ticker)}</b>（附加股）`
+  document.getElementById("rights-from").innerHTML = `<b>${esc(clientLabel(clientById(clientId)))}</b> · ${esc(acctLabel(accountById(accountId)))}<br><b>${esc(ticker)}</b>（附加股）`
     + (old ? "" : ` · 现在有 ${p.qty.toLocaleString()} 股`)
     + (!old && p.cost > 0.005 ? `<br><span class="neg">这批里面有在市场上买的，成本还有 ${fmt(p.cost)}。拿走的话，这笔成本会算成亏损，不是盈亏 0。</span>` : "");
   document.getElementById("rights-date").value = old ? old.date : today();
@@ -5699,7 +5704,7 @@ async function refreshIPO() {
       `<div class="form-card" style="border-color:var(--red)">
         <p style="color:var(--red);font-weight:600;font-size:15px">⚠️ IPO 数据抓不到了</p>
         <p class="hint" style="margin-top:8px">很可能是数据源（KLSE Screener）临时挂了或被封。<b>这不是「没有 IPO」，是系统抓不到。</b></p>
-        <p class="hint">请把这个画面<b>截图发给 Claude</b> 修复 —— 通常几分钟就好。（错误讯息：${e.message}）</p>
+        <p class="hint">请把这个画面<b>截图发给 Claude</b> 修复 —— 通常几分钟就好。（错误讯息：${esc(e.message)}）</p>
       </div>`;
   }
 }
@@ -5722,7 +5727,6 @@ function renderIPO() {
   const soon = rows.filter(r => r.iso && r.iso <= weekISO);
   const later = rows.filter(r => r.iso && r.iso > weekISO);
   const tba = rows.filter(r => !r.iso);
-  const esc = s => (s || "").replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]));
   const card = r => {
     const isSoon = r.iso && r.iso <= weekISO;
     const mk = r.market === "Main" ? "main" : "ace";
@@ -5733,7 +5737,7 @@ function renderIPO() {
       <div class="ipo-head">
         <span class="nm">${esc(r.name)}</span>
         <span class="cd">${r.stockCode ? esc(r.stockCode) + " · " : ""}${esc(r.code)}</span>
-        <span class="badge ${mk}">${r.market} Market</span>
+        <span class="badge ${mk}">${esc(r.market)} Market</span>
       </div>
       <div class="ipo-grid">
         <div><div class="k">上市日期 Listing</div><div class="v gold">${esc(r.listingDate) || "待定"}</div></div>
@@ -5767,7 +5771,7 @@ function fillDivTickers(posArg) {
   const tks = Object.values(pos).filter(p => p.clientId === clientId && p.accountId === accountId && p.qty > 0).map(p => p.ticker).sort();
   const sel = document.getElementById("v-ticker");
   const prev = sel.value;
-  sel.innerHTML = tks.map(t => `<option>${t}</option>`).join("") || "<option value=''>（这个户口没有持仓）</option>";
+  sel.innerHTML = tks.map(t => `<option>${esc(t)}</option>`).join("") || "<option value=''>（这个户口没有持仓）</option>";
   if (tks.includes(prev)) sel.value = prev;
   prefillDivQty();
 }
@@ -5939,11 +5943,11 @@ function renderCashflow(pos, realizedByTx) {
     bal += (e.in || 0) - (e.out || 0);
     if (at++ < older) continue;   // 余额照全部算，只是更早的先不画
     bodyHtml += `<tr>
-      <td>${e.date}</td><td>${e.label}</td>
+      <td>${esc(e.date)}</td><td>${esc(e.label)}</td>
       <td class="num pos">${e.in ? fmtN(e.in) : ""}</td>
       <td class="num neg">${e.out ? fmtN(e.out) : ""}</td>
       <td class="num"><b>${fmtN(bal)}</b></td>
-      <td>${e.del ? `<button class="action small ghost" onclick="editCashflow('${e.del}')"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button> <button class="action danger small" onclick="delCashflow('${e.del}')">删除</button>` : ""}</td></tr>`;
+      <td>${e.del ? `<button class="action small ghost" onclick="editCashflow(${jsArg(e.del)})"><span class="ic i-pencil" aria-hidden="true"></span> 编辑</button> <button class="action danger small" onclick="delCashflow(${jsArg(e.del)})">删除</button>` : ""}</td></tr>`;
   }
   body.innerHTML = bodyHtml; // 整串组好再一次放进去（+= 每加一行都会把整张表重新解析一次）
 }
@@ -6078,7 +6082,7 @@ async function pfShow() {
     if (!pf.clientId || !withTx.some(c => c.id === pf.clientId))
       pf.clientId = (f && f !== "all" && withTx.some(c => c.id === f)) ? f : ((withTx[0] || {}).id || null);
     document.getElementById("pf-client").innerHTML =
-      withTx.map(c => `<option value="${c.id}"${c.id === pf.clientId ? " selected" : ""}>${clientLabel(c)}</option>`).join("");
+      withTx.map(c => `<option value="${esc(c.id)}"${c.id === pf.clientId ? " selected" : ""}>${esc(clientLabel(c))}</option>`).join("");
   }
   await pfCompute();
 }
@@ -6120,7 +6124,7 @@ async function pfComputeOne(cid) {
   const txs = db.transactions.filter(t => t.clientId === cid);
   if (!txs.length) { root.innerHTML = `<div class="pf-empty">这位投资者还没有交易记录。</div>`; return; }
   const from = txs.reduce((m, t) => t.date < m ? t.date : m, "9999-12-31");
-  if (from > mytNow().date) { pf.hist = null; pf.day = mytNow().date; root.innerHTML = `<div class="pf-empty">这位投资者的交易日期都在将来（最早 ${pfDate(from, true)}），到了那天才画得出来。${viewerRole === "client" ? "" : "日期打错的话，请到「交易」页改。"}</div>`; pfStatus(""); return; }
+  if (from > mytNow().date) { pf.hist = null; pf.day = mytNow().date; root.innerHTML = `<div class="pf-empty">这位投资者的交易日期都在将来（最早 ${esc(pfDate(from, true))}），到了那天才画得出来。${viewerRole === "client" ? "" : "日期打错的话，请到「交易」页改。"}</div>`; pfStatus(""); return; }
   const syms = [...new Set(txs.filter(t => !unlisted(t.ticker)).map(t => db.symbols[t.ticker]).filter(Boolean))];
   const err = await pfLoadCloses(syms, from);
   if (pf.clientId !== cid) return;   // 抓价的时候换了人：不画，外面会替新的那位再来一次
@@ -6293,27 +6297,27 @@ function pfRenderOverview() {
   const day = h.days[L], skip = h.SKIP[L], none = h.NONE[L], den = (L ? h.V[L - 1] : 0) + h.BUY[L], pct = skip.length ? "" : den > 0 ? pfPc(h.DAY[L] / den) : "—";
   const total = pfMd(h, 0, L);
   document.getElementById("pf-ov").innerHTML = `
-    <div class="pf-row"><b>${clientLabel(clientById(pf.clientId))}</b><span class="pf-m num">${pfDate(day, true)} ${day === t ? "现价" : "收市价"}</span></div>
+    <div class="pf-row"><b>${esc(clientLabel(clientById(pf.clientId)))}</b><span class="pf-m num">${esc(pfDate(day, true))} ${day === t ? "现价" : "收市价"}</span></div>
     <div class="pf-m" style="margin-top:12px">股票组合价值</div>
     <div class="pf-big num">RM ${pfNf(h.V[L], 0)}</div>
-    <div class="pf-today num"><span class="pf-m">${day === t ? "今天" : `${pfDate(day)}（星期${pfDow(day)}）`}</span>${pfWait(h) ? `<span class="pf-m">等现价更新</span>`
-      : `<b class="${pfCls(h.DAY[L])}">${none ? "—" : pfS(h.DAY[L])}</b>${pct && `<span class="${pfCls(h.DAY[L])}">${pct}</span>`}${skip.length ? `<span class="pf-m">没算 ${pfNames(skip)}（没有价可比）</span>` : ""}${h.XIN[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有转入的股票，赚亏包括转入前的涨跌</span>` : ""}${h.XOUT[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有股票转去别家券商，它还没卖的涨跌从那天起不算在这里</span>` : ""}`}</div>
+    <div class="pf-today num"><span class="pf-m">${day === t ? "今天" : `${esc(pfDate(day))}（星期${pfDow(day)}）`}</span>${pfWait(h) ? `<span class="pf-m">等现价更新</span>`
+      : `<b class="${pfCls(h.DAY[L])}">${none ? "—" : pfS(h.DAY[L])}</b>${pct && `<span class="${pfCls(h.DAY[L])}">${pct}</span>`}${skip.length ? `<span class="pf-m">没算 ${esc(pfNames(skip))}（没有价可比）</span>` : ""}${h.XIN[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有转入的股票，赚亏包括转入前的涨跌</span>` : ""}${h.XOUT[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有股票转去别家券商，它还没卖的涨跌从那天起不算在这里</span>` : ""}`}</div>
     <div class="pf-row"><span>买卖赚的</span><span class="pf-pl num ${pfCls(pl)}">${pfS(pl)}${total == null ? "" : ` (${pfPc(total)})`}</span></div>
-    <div class="pf-m num">从 ${pfDate(h.from, true)} 第一笔交易到现在</div>
+    <div class="pf-m num">从 ${esc(pfDate(h.from, true))} 第一笔交易到现在</div>
     <div class="pf-split num">
       <div><span class="pf-m">已实现</span><b class="${pfCls(real)}">${pfS(real, "")}</b></div>
       <div><span class="pf-m">未实现</span><b class="${pfCls(unreal)}">${pfS(unreal, "")}</b></div>
       <div><span class="pf-m">收到股息</span><b class="gold">${pfS(h.D[L], "")}</b></div>
     </div>
     <div class="pf-row pf-sum"><span>连股息一共赚</span><span class="pf-pl num ${pfCls(all)}">${pfS(all)}</span></div>
-    ${miss.length ? `<div class="pf-warn"><b><span class="pf-wi">⚠</span> ${miss.length} 支抓不到现价：${miss.join("、")}</b>。成本 ${pfRm(missCost, 0)} 没算进市值，也没算进赚亏和 %，免得少算成亏钱。</div>` : ""}${[...new Set(Object.values(h.pos).filter(p => p.qty > 1e-9).map(p => p.ticker))].map(pfUnlisted).join("")}`;
+    ${miss.length ? `<div class="pf-warn"><b><span class="pf-wi">⚠</span> ${miss.length} 支抓不到现价：${esc(miss.join("、"))}</b>。成本 ${pfRm(missCost, 0)} 没算进市值，也没算进赚亏和 %，免得少算成亏钱。</div>` : ""}${[...new Set(Object.values(h.pos).filter(p => p.qty > 1e-9).map(p => p.ticker))].map(pfUnlisted).join("")}`;
 }
 // 没有上市的凭单：写转换价和到期日；到期前 90 天起变红色。不写值多少钱、该不该换（V3-51）
 function pfUnlisted(tk) {
   const u = unlisted(tk); if (!u) return "";
   const t = mytNow(), left = Math.round((Date.parse(u.exp) - Date.parse(t.date)) / 86400000), over = left < 0 || (left === 0 && t.mins >= 17 * 60), d = pfDate(u.exp, true);
-  return `<div class="pf-warn${left <= 90 ? " due" : ""}">${over ? `<b>${tk} 已经在 ${d} 到期作废。</b>`
-    : `${left <= 90 ? `<b>${left ? `还有 ${left} 天到期` : "今天到期"}。</b>` : ""}<b>${tk} 没有上市，所以没有股价。</b>转换价 RM&nbsp;${pfNf(u.price)}，1 张换 1 股 ${u.of}。<b>${d} 下午 5 点到期，过了就作废。</b>`}市值和赚亏没有算它。</div>`;
+  return `<div class="pf-warn${left <= 90 ? " due" : ""}">${over ? `<b>${esc(tk)} 已经在 ${esc(d)} 到期作废。</b>`
+    : `${left <= 90 ? `<b>${left ? `还有 ${left} 天到期` : "今天到期"}。</b>` : ""}<b>${esc(tk)} 没有上市，所以没有股价。</b>转换价 RM&nbsp;${pfNf(u.price)}，1 张换 1 股 ${esc(u.of)}。<b>${esc(d)} 下午 5 点到期，过了就作废。</b>`}市值和赚亏没有算它。</div>`;
 }
 
 function pfRangeStart(h, r) {
@@ -6368,14 +6372,14 @@ function pfRenderTrend() {
   const no = isPl && (pfCant(h, sR, e) || (pf.range === "1w" && !h.CAL)), pct = no ? null : pfMd(h, sR, e);
   const say = (i, moving) => {
     dot.setAttribute("cx", xs(i)); dot.setAttribute("cy", ys(val(i))); cross.setAttribute("x1", xs(i)); cross.setAttribute("x2", xs(i)); cross.setAttribute("opacity", moving ? .7 : 0);
-    const m = moving && h.MISS[i].length ? ` <span class="pf-wi">⚠ 没有价：${h.MISS[i].join("、")}</span>` : "", when = i === e ? "现在" : pfDate(h.days[i], true);
-    document.getElementById("pf-read").innerHTML = `<span class="pf-m">${when}</span> ` + (isPl
+    const m = moving && h.MISS[i].length ? ` <span class="pf-wi">⚠ 没有价：${esc(h.MISS[i].join("、"))}</span>` : "", when = i === e ? "现在" : pfDate(h.days[i], true);
+    document.getElementById("pf-read").innerHTML = `<span class="pf-m">${esc(when)}</span> ` + (isPl
       ? `<b class="${no ? "" : pfCls(val(i))}">${no ? "—" : pfS(val(i))}</b>${i === e && pct != null ? ` <span class="${pfCls(val(i))}">${pfPc(pct)}</span>` : ""}`
       : `<b>${pfRm(h.V[i], 0)}</b> <span class="pf-m">成本 ${pfRm(h.Cp[i], 0)}</span>`) + m;
   };
   const move = ev => { const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W; say(e === s ? s : Math.max(s, Math.min(e, Math.round(s + (x - pl) / (W - pl - pr) * (e - s)))), true); };
   svg.onpointermove = svg.onpointerdown = move; svg.onpointerleave = () => say(e); say(e);
-  document.getElementById("pf-tcap").innerHTML = missDays ? `<i>⚠</i> 底下橘色的 ${missDays} 天，${pfNames([...missTk])} 没有价，没算进去，所以那几天的线不准。` : "";
+  document.getElementById("pf-tcap").innerHTML = missDays ? `<i>⚠</i> 底下橘色的 ${missDays} 天，${esc(pfNames([...missTk]))} 没有价，没算进去，所以那几天的线不准。` : "";
 }
 
 // 历史价抓不到（断网、服务出错），而且这段期间开头的前一天、或最後一天刚好缺那几支 -> 这段的赚亏一定算错，写「—」。
@@ -6413,7 +6417,7 @@ function pfRenderCal() {
       cells += `<div${day === h.days[L] ? ` class="now"` : ""} ${pfTint(h.DAY[i], max)}><small>${d}</small><b>${h.NONE[i] ? "—" : pfShort(h.DAY[i])}</b></div>`;
     }
     title = `${y} 年 ${m} 月`; sum = me.empty ? 0 : me.pl; no = me.empty || me.no; body = `<div class="pf-day">${cells}</div>`;
-    if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${pfNames([...bad])} 有些日子没有价，那几格没算进去，所以每天加起来不等于整个月。</div>`;
+    if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${esc(pfNames([...bad]))} 有些日子没有价，那几格没算进去，所以每天加起来不等于整个月。</div>`;
     if (xin.length) note += `<div class="pf-cap pf-m">${xin.join("、")} 日有转入的股票，${xin.length > 1 ? "那几天" : "那天"}的赚亏包括转入前的涨跌。</div>`;
     if (xout.length) note += `<div class="pf-cap pf-m">${xout.join("、")} 日有股票转去别家券商，它还没卖的涨跌从${xout.length > 1 ? "那几天" : "那天"}起不算在这里。</div>`;
   } else {
@@ -6424,7 +6428,7 @@ function pfRenderCal() {
       : `<button type="button" data-k="${x.key}" aria-label="${x.m} 月，看每一天" ${x.no ? "" : pfTint(x.pl, max)}><small>${x.m} 月</small><b>${x.no ? "—" : pfShort(x.pl)}</b><small>${x.no ? "—" : pfPcN(x.pct)}</small></button>`).join("")}</div>`;
     if (!div) {
       const bad = new Set(live.filter(x => !x.no).flatMap(x => [...(x.a > 0 ? h.MISS[x.a - 1] : []), ...h.MISS[x.b]]));
-      if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${pfNames([...bad])} 有些日子没有价，没算进那几个月，所以有些月份不准。</div>`;
+      if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${esc(pfNames([...bad]))} 有些日子没有价，没算进那几个月，所以有些月份不准。</div>`;
     }
   }
   if (h.BAD.size && (no || (pf.cal === "m" && ms.some(x => x.no || (x.empty && x.key > h.from && x.key < h.days[L]))))) note += `<div class="pf-cap"><i>⚠</i> 有些历史价抓不到，算不准的写「—」。</div>`;
@@ -6456,7 +6460,7 @@ function pfRenderHolds() {
     : `<div class="pf-hd"><span>股票 / 占比</span><span>市值 / 股数</span><span>现价 / 成本</span><span>赚亏</span></div>` + list.map(x => {
       const no = x.px == null, u = no ? null : x.mv - x.cost, w = !no && h.V[L] > 0 ? x.mv / h.V[L] * 100 : 0;
       const tag = rightsOf.has(pf.clientId + "|" + x.tk) ? "附加股 " : "";
-      return `<div class="pf-st"><div><b>${x.tk}</b><small>${tag}${no ? unlisted(x.tk) ? "没有上市" : `<span class="pf-wi">⚠ 没有价</span>` : `占 ${pfNf(w, 1)}%`}</small>${no ? "" : `<div class="pf-w" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></div>`}</div>
+      return `<div class="pf-st"><div><b>${esc(x.tk)}</b><small>${tag}${no ? unlisted(x.tk) ? "没有上市" : `<span class="pf-wi">⚠ 没有价</span>` : `占 ${pfNf(w, 1)}%`}</small>${no ? "" : `<div class="pf-w" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></div>`}</div>
         <div><b>${no ? "—" : pfNf(x.mv, 0)}</b><small>${x.qty.toLocaleString()}</small></div>
         <div><b>${no ? "—" : pfPx(x.px)}</b><small>${pfPx(x.cost / x.qty)}</small></div>
         <div class="${no ? "" : pfCls(u)}"><b>${no ? "—" : pfS(u, "")}</b><small>${no ? "" : x.cost > 0 ? pfPc(u / x.cost) : "成本 0"}</small></div></div>`;
@@ -6468,7 +6472,7 @@ function pfRenderRank() {
   const h = pf.hist, all = Object.entries(h.PLT).filter(([, v]) => Math.round(v) !== 0).sort((a, b) => b[1] - a[1]);
   const el = document.getElementById("pf-rank"); el.hidden = !all.length; if (!all.length) return;
   const max = Math.max(...all.map(([, v]) => Math.abs(v)));
-  const part = (t, l) => !l.length ? "" : `<div class="pf-rh">${t}</div>` + l.map(([tk, v]) => `<div class="pf-rk"><b>${tk}</b><i style="width:${(Math.abs(v) / max * 100).toFixed(1)}%;background:var(${v > 0 ? "--pf-gain" : "--pf-loss"})"></i><b class="${pfCls(v)}">${pfS(v, "")}</b></div>`).join("");
+  const part = (t, l) => !l.length ? "" : `<div class="pf-rh">${esc(t)}</div>` + l.map(([tk, v]) => `<div class="pf-rk"><b>${esc(tk)}</b><i style="width:${(Math.abs(v) / max * 100).toFixed(1)}%;background:var(${v > 0 ? "--pf-gain" : "--pf-loss"})"></i><b class="${pfCls(v)}">${pfS(v, "")}</b></div>`).join("");
   el.innerHTML = `<div class="pf-row"><h3>哪几支赚、哪几支亏</h3><span class="pf-m">已卖的也算</span></div><div class="num">${part("赚最多", all.filter(x => x[1] > 0).slice(0, 5))}${part("亏最多", all.filter(x => x[1] < 0).reverse().slice(0, 5))}</div>`;
 }
 
@@ -6808,7 +6812,6 @@ function apexChecked(r) { return apexTickable(r) && (r.chk !== undefined ? r.chk
 function apexTick(i, on) { const r = apexState && apexState.rows[i]; if (!r) return; r.chk = !!on; apexEval(); }
 function apexRender() {
   const S = apexState;
-  const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const tickers = [...new Set([...Object.keys(db.symbols), ...db.transactions.map(t => t.ticker)])].sort();
   S.names = [...new Set(S.rows.filter(r => r.state === "needname" || (S.map[r.stock] && !apexKnownTicker(r.stock))).map(r => r.stock))];
   let html = S.rows.length ? "" : `<tr><td class="empty" colspan="10">这份单据里没有 Ptracker 的顾客</td></tr>`;
@@ -6829,7 +6832,7 @@ function apexRender() {
       + (r.state === "hand" && r.canReplace ? `<br><span class="hint">打勾 = 用单据这一笔取代手打的（删掉手打的、记单据这笔，带单号）</span>` : "")
       + (r.note ? `<br><span class="hint">${esc(r.note)}</span>` : "");
     // V3-37：「户口」栏拿掉（投资者那格本来就是「[号码] 名字」；对不到户口的写单据上的号码），「状态」放第二栏
-    html += `<tr><td>${box}</td><td class="st-cell">${st}</td><td>${r.acct ? clientLabel(clientById(r.acct.clientId)) : esc(r.client)}</td>
+    html += `<tr><td>${box}</td><td class="st-cell">${st}</td><td>${esc(r.acct ? clientLabel(clientById(r.acct.clientId)) : r.client)}</td>
       <td>${r.type === "buy" ? `<span class="badge buy">买入</span>` : `<span class="badge sell">卖出</span>`}</td><td>${stock}</td>
       <td class="num">${r.qty.toLocaleString()}</td><td class="num">${r.price.toFixed(4)}</td>
       <td class="num">${fmtN(r.brokerage)}</td><td class="num">${r.acct && r.stamp != null ? fmtN(r.stamp) : "-"}</td><td class="num">${r.acct && r.clearing != null ? fmtN(r.clearing) : "-"}</td></tr>`;
@@ -7684,7 +7687,6 @@ const SHOT_STATE_TEXT = {
 };
 function shotRender() {
   const S = shotState, acct = S.acct;
-  const esc = x => String(x).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
   const tickers = [...new Set([...Object.keys(db.symbols), ...db.transactions.map(t => t.ticker)])].sort();
   const groups = [...new Set(S.rows.map(r => r.gk))].sort();
   S.groups = groups;
@@ -7745,7 +7747,7 @@ function shotRender() {
     .concat(S.shots.filter(x => !x.reject && !x.acctRead && !x.acctAsk).map(x => `<span class="gold">⚠️ ${esc(x.file)}：这张图上没有户口号码，请确认是 ${esc(clientLabel(client))} · ${esc(acctLabel(acct))}</span>`))
     // V3-32：读到 Ptracker 没有的号码 / 读不清楚 -> 裁那一格给他看，打勾才能导入这张
     .concat(S.shots.map((x, i) => !x.reject && x.acctAsk ? `<span class="gold">⚠️ ${esc(x.file)}：${esc(x.acctAsk)}</span><br>`
-      + `<img src="${x.acctImg}" alt="图上的户口号码" style="max-width:100%;border:2px solid var(--gold);margin:4px 0;display:block">`
+      + `<img src="${esc(x.acctImg)}" alt="图上的户口号码" style="max-width:100%;border:2px solid var(--gold);margin:4px 0;display:block">`
       + `<label style="cursor:pointer"><input type="checkbox"${x.acctOk ? " checked" : ""} onchange="shotAcctOk(${i}, this.checked)"> 这是 ${esc(clientLabel(client))} · ${esc(acctLabel(acct))}，没错</label>` : "").filter(Boolean)).join("<br>");
   shotCount();
 }
@@ -8057,7 +8059,7 @@ const cardOpen = {
   "c-body": { on: new Set(), key: r => { const b = r.querySelector("button[onclick]"); return b ? b.getAttribute("onclick") : ""; } },
   "d-client-body": { on: new Set(), key: r => r.cells[0].textContent },
 };
-const cardOwner = r => { const a = accountById(r.id.slice("acctrow-".length)); return a ? `editClient('${a.clientId}')` : ""; };   // 户口行是谁的
+const cardOwner = r => { const a = accountById(r.id.slice("acctrow-".length)); return a ? `editClient(${jsStr(a.clientId)})` : ""; };   // 户口行是谁的
 function cardTidy(tb) {
   if (!phone.matches) return;
   const at = CARD_AT[tb.id] || {}, fold = cardOpen[tb.id], heads = [...tb.closest("table").tHead.rows[0].cells].map(h => (h.dataset.label || h.textContent).trim());
@@ -8092,7 +8094,7 @@ document.addEventListener("click", e => {
 });
 // 手机没有表头可以点 -> 每张可排序的表上面放一个下拉，叫的是原本的排序（setTxSort / 点那个表头）
 function cardSortShow(id) {
-  const sel = document.querySelector(`.card-sort[data-tb="${id}"]`);
+  const sel = document.querySelector(`.card-sort[data-tb="${esc(id)}"]`);
   if (!sel) return;
   const st = id === "t-body" ? txSort && { col: [...document.getElementById("t-head").cells].findIndex(h => h.dataset.key === txSort.key), dir: txSort.dir } : tableSort.get(id);
   sel.value = st ? `${st.col}:${st.dir}` : "";
