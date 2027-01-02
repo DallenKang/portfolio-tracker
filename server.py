@@ -354,7 +354,7 @@ def parse_ipos(page):
             "market": "Main" if "Main" in bd else ("ACE" if "ACE" in bd else "待公布"),
             "price": "%.2f" % float(price.group(1)) if price else "",
             "listingDate": "%s-%s-%s" % (dy.group(1).zfill(2), mo.group(1), yr.group(1)),
-            "closeDate": (close.group(1).replace(" ", "-") + "-" + yr.group(1)) if close else "",
+            "closeDate": "%s-%s-%d" % (close.group(1)[:-4], close.group(1)[-3:], int(yr.group(1)) - (MON3.get(close.group(1)[-3:], "00") > MON3.get(mo.group(1), "00"))) if close else "",  # 来源没有写年份：截止的月份大过上市的月份 = 上一年
             "oversub": "",
             "business": biz,
         })

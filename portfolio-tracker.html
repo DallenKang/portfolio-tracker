@@ -188,7 +188,7 @@
   body.client-mode #clientFilter { pointer-events: none; opacity: 0.75; }
   /* 员工权限页只有 super 看得到（後端也会挡，这里只是不显示） */
   body.not-super .tab-btn[data-tab="staff"], body.client-mode .tab-btn[data-tab="staff"] { display: none; }
-  /* ===== 投资者组合页（V3-06）：配色已用 dataviz 验算器跑过（深色底 #1a2129） ===== */
+  /* ===== 投资者组合页（V3-06） ===== */
   body.client-mode.pf-hide-clients .tab-btn[data-tab="portfolio"] { display: none; }
   /* 弹出视窗：重查红股 / 股息（V3-09）、转仓（V3-10） */
   .ic-modal { position: fixed; inset: 0; z-index: 1000; display: none; align-items: flex-start; justify-content: center; padding: 48px 12px; overflow-y: auto; background: rgba(0,0,0,.62); }
@@ -198,81 +198,127 @@
   .ic-modal label.rc-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-top: 1px solid var(--border); font-size: 13.5px; line-height: 1.55; cursor: pointer; }
   .ic-modal label.rc-item input { flex: 0 0 auto; width: auto; min-width: 0; margin: 4px 2px 0; transform: scale(1.2); }
   .ic-modal .rc-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 12px; }
-  .pf-preview, .pf-status { max-width: 880px; margin: 0 auto 12px; }
+  .pf-preview { max-width: 880px; margin: 0 auto 12px; }
   .pf-preview { background: rgba(52,152,219,.10); border: 1px solid var(--blue); border-radius: 10px; padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
   .pf-preview[hidden] { display: none; }
   .pf-pick { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
   .pf-pick label { color: var(--muted); font-size: 12.5px; }
   .pf-pick select { flex: 1; min-width: 0; }
-  .pf-status { font-size: 12.5px; color: var(--muted); }
-  /* 组合页（V3-48）：预设一栏（旧手机不认得 @container，也不会挤成两栏），够宽才变两栏；手机的顺序：（总览 → 走势 → 持仓 → 日历 → 赚亏排名 → 说明） */
-  .pf { --pf-gain: #29ad64; --pf-loss: #b03226; --pf-up: #4ccf86; --pf-dn: #ef7b6e; --pf-div: #b08c0b; --pf-gold: #e0b73c; --pf-warn: #e67e22;
-        max-width: 880px; margin: 0 auto; container-type: inline-size; font-size: 15px; line-height: 1.5; }
-  .pf-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-  .pf-col { display: contents; } #pf-rank { order: 1; } #pf-how { order: 2; }
-  @container (min-width: 720px) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pf-col { display: grid; gap: 14px; min-width: 0; } #pf-rank, #pf-how { order: 0; } }
-  .pf .num { font-variant-numeric: tabular-nums; }
-  .pf .up { color: var(--pf-up); } .pf .dn { color: var(--pf-dn); } .pf .gold { color: var(--pf-gold); }
-  .pf-m { color: var(--muted); font-size: 13px; }
-  .pf-panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; min-width: 0; }
-  .pf-panel h3 { font-size: 16px; font-weight: 700; margin: 0; }
-  .pf-row { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; flex-wrap: wrap; }
-  .pf-row > b { overflow-wrap: anywhere; min-width: 0; }
-  .pf-big { font-size: 34px; font-weight: 700; line-height: 1.2; margin: 2px 0 6px; overflow-wrap: anywhere; }
-  .pf-today { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-bottom: 14px; }
-  .pf-today b { font-size: 18px; }
-  .pf-pl { font-size: 20px; font-weight: 700; margin-left: auto; }
-  .pf-split { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-  .pf-split > div { background: var(--card2); border-radius: 10px; padding: 9px 10px; min-width: 0; }
-  .pf-split b { display: block; font-size: 15px; overflow-wrap: anywhere; }
-  .pf-sum { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-  .pf-warn { margin-top: 12px; font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--pf-warn); background: rgba(230,126,34,.10); }
-  .pf-warn.due { border-color: var(--red); background: rgba(231,76,60,.14); }
-  .pf-cap { font-size: 13px; margin-top: 8px; }
-  .pf-cap:empty { display: none; }
-  .pf-cap i, .pf-wi { color: var(--pf-warn); font-style: normal; }
-  .pf-seg { display: inline-flex; background: var(--card2); border-radius: 10px; padding: 3px; }
-  .pf-seg button { border: 0; background: none; padding: 0 13px; min-height: 38px; border-radius: 8px; cursor: pointer; color: var(--muted); font: inherit; font-size: 14px; }
-  .pf-seg button.on { background: var(--blue); color: #fff; font-weight: 600; }
-  .pf-seg.wide { display: flex; margin-top: 10px; }
-  .pf-seg.wide button { flex: 1; padding: 0 4px; }
-  .pf-read { min-height: 22px; font-size: 14px; margin-top: 8px; }
-  .pf-panel svg { display: block; width: 100%; height: auto; margin-top: 8px; touch-action: pan-y; }
-  .pf-hd, .pf-st { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr)); gap: 8px; text-align: right; }
-  .pf-hd { font-size: 12px; color: var(--muted); padding: 10px 0 6px; border-bottom: 1px solid var(--border); }
-  .pf-hd span:first-child, .pf-st > div:first-child { text-align: left; }
-  .pf-st { padding: 10px 0; font-size: 14px; border-bottom: 1px solid var(--border); }
-  .pf-st:last-child { border-bottom: 0; padding-bottom: 0; }
-  .pf-st b { display: block; font-size: 14.5px; overflow-wrap: anywhere; }
-  .pf-st small { font-size: 12px; color: var(--muted); display: block; }
-  .pf-st .up small, .pf-st .dn small { color: inherit; }
-  .pf-w { height: 4px; background: var(--card2); border-radius: 2px; margin-top: 5px; max-width: 84px; overflow: hidden; }
-  .pf-w i { display: block; height: 100%; background: var(--blue); border-radius: 2px; }
-  .pf-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; text-align: center; }
-  .pf-nav button { border: 0; background: var(--card2); color: var(--text); font: inherit; width: 44px; height: 44px; flex: none; border-radius: 9px; cursor: pointer; }
-  .pf-nav button:disabled { opacity: .35; cursor: default; }
-  .pf-mon { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
-  .pf-mon > * { border: 0; font: inherit; color: var(--text); text-align: left; background: var(--card2); border-radius: 9px; padding: 7px 8px; min-width: 0; min-height: 66px; }
-  .pf-mon button { cursor: pointer; }
-  .pf-mon b, .pf-day b { display: block; white-space: nowrap; }
-  .pf-mon b { font-size: 14px; } .pf-mon small { font-size: 12px; color: #d5dde4; display: block; }
-  .pf-day { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 10px; text-align: center; }
-  .pf-day span { font-size: 12px; color: var(--muted); }
-  .pf-day > div { border-radius: 8px; padding: 5px 2px; min-height: 50px; min-width: 0; background: var(--card2); }
-  .pf-day b { font-size: 13.5px; } .pf-day small { font-size: 12px; color: #d5dde4; display: block; }
-  .pf-mon > [style], .pf-mon > [style] small, .pf-day > [style], .pf-day > [style] small { color: #fff; }
-  .pf-day .pad { background: none; }
-  .pf-day .no { background: none; border: 1px dashed var(--border); }
-  .pf-day .no small { color: var(--muted); }
-  .pf-day .now { outline: 2px solid var(--text); outline-offset: -2px; }
-  .pf-rh { font-size: 12px; color: var(--muted); margin: 12px 0 2px; }
-  .pf-rk { display: grid; grid-template-columns: 88px minmax(0, 1fr) 76px; gap: 10px; align-items: center; min-height: 34px; font-size: 14px; }
-  .pf-rk b { overflow-wrap: anywhere; line-height: 1.25; } .pf-rk b:last-child { text-align: right; }
-  .pf-rk i { display: block; height: 12px; border-radius: 0 4px 4px 0; min-width: 2px; }
-  #pf-how summary { cursor: pointer; min-height: 30px; font-size: 14px; color: var(--muted); }
-  #pf-how p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
-  @container (max-width: 330px) { .pf-panel { padding: 14px 12px; } .pf-day b { font-size: 12px; } .pf-mon > * { padding: 7px 5px; } .pf-mon b { font-size: 13px; } .pf-st b { font-size: 13px; } .pf-hd, .pf-st { gap: 5px; } .pf-seg button { padding: 0 10px; } .pf-pl { font-size: 18px; } }
-  .pf button:focus-visible, .pf summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  /* 组合页（V3-52 新设计）：全部收在 .pf 里面，不碰别页 */
+  .pf button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; padding: 0; -webkit-tap-highlight-color: transparent; }
+  .pf button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .pf { --line: #26303b; --sel: #1e2833; --text: #e9eef3; --muted: #96a4b2; --blue: #4aa8e8; --up: #2bc27d; --dn: #f2606a; --warn: #f0a95b;
+        max-width: 1096px; margin: 0 auto; padding: 4px 0 56px; color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+  .pf * { min-width: 0; }
+  .pf .mu { color: var(--muted); }
+  .pf .up { color: var(--up); }
+  .pf .dn { color: var(--dn); }
+  .pf .warn { color: var(--warn); }
+  .pf b { font-weight: 600; }
+  .pf h2 { font-size: 22px; line-height: 1.3; font-weight: 700; }
+  /* 上面小字讲是什么，下面大字是数目 */
+  .pf .who, .pf .kv { display: flex; justify-content: space-between; gap: 4px 24px; }
+  .pf .who { align-items: baseline; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+  .pf .who b { color: var(--text); font-size: 16px; }
+  .pf .kv span { display: block; color: var(--muted); font-size: 15px; }
+  .pf .kv b { display: block; font-size: 26px; line-height: 1.3; }
+  .pf .kv>:last-child:not(:first-child) { text-align: right; }
+  .pf .kv .pt { display: grid; grid-template-columns: auto auto; justify-content: end; align-content: end; gap: 0 10px; }
+  .pf .kv .pt span { line-height: 1.75; }
+  .pf .kv .pt b { font-size: 17px; line-height: 1.55; }
+  .pf .sum { margin-top: 20px; }
+  .pf .sum .val { font-size: 46px; letter-spacing: -.02em; line-height: 1.15; }
+  .pf .sum small { display: block; font-size: 15px; }
+  .pf .sum p { font-size: 15px; color: var(--muted); margin-top: 2px; }
+  .pf .sum p.warn { color: var(--warn); }
+  .pf .two { border-top: 1px solid var(--line); margin-top: 26px; padding-top: 26px; display: grid; grid-template-columns: minmax(0,1fr); }
+  .pf .hd { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+  .pf .pill { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pf .pill button { border: 1px solid var(--line); border-radius: 10px; min-height: 40px; min-width: 52px; padding: 0 13px; text-align: center; font-size: 15px; color: var(--muted); }
+  .pf .pill button[aria-pressed=true] { border-color: #8796a5; color: var(--text); font-weight: 600; }
+  /* 走势：0 以上是绿色，以下是红色 */
+  .pf .ch { position: relative; height: 210px; margin-top: 10px; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+  .pf .ch div { position: absolute; inset: 20px 0 20px 15px; }
+  .pf .ch svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .pf .ch i { position: absolute; font-style: normal; font-size: 13px; line-height: 1; color: var(--muted); left: 0; pointer-events: none; }
+  .pf .ch div i { left: -15px; margin-top: -6px; }
+  .pf .ch u { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 3px var(--bg); pointer-events: none; }
+  .pf .ch s { position: absolute; top: 0; bottom: 0; width: 1px; background: #74828f; pointer-events: none; }
+  .pf .dt { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  /* 一段一个题目，右边就是它的数目 */
+  .pf .sec { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .pf .sec small { display: block; color: var(--muted); font-size: 14px; }
+  .pf .sec>:last-child { text-align: right; }
+  .pf .sec b { display: block; font-size: 24px; line-height: 1.25; }
+  .pf .sec small.up { color: var(--up); }
+  .pf .sec small.dn { color: var(--dn); }
+  @media(hover:hover) {
+    .pf .pill button:hover { color: var(--text); }
+    .pf .cal button:hover, .pf .ys button:hover { background: var(--sel); }
+  }
+  .pf .r { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,1fr); gap: 12px; padding: 12px 0; text-align: right; border-top: 1px solid var(--line); }
+  .pf .r>:first-child { text-align: left; }
+  .pf .r.h { border: 0; padding: 12px 0 9px; color: var(--muted); font-size: 14px; }
+  .pf .r b { display: block; font-size: 16px; overflow-wrap: anywhere; }
+  .pf .r small { display: block; font-size: 14px; color: var(--muted); }
+  .pf .r .up small, .pf .r .dn small { color: inherit; }
+  .pf .r small.warn { color: var(--warn); }
+  .pf .r p { grid-column: 1/-1; text-align: left; font-size: 14px; color: var(--warn); margin-top: -4px; }
+  .pf .r p.dn { color: var(--dn); }
+  .pf .r.m { grid-template-columns: minmax(0,1fr) minmax(0,1.35fr) minmax(0,.9fr); }
+  .pf .r.g { border: 0; padding: 20px 0 10px; align-items: baseline; color: var(--muted); font-size: 14px; }
+  .pf .r.g h3 { font-size: 17px; font-weight: 600; color: var(--text); }
+  .pf .r.g b { font-size: 17px; }
+  .pf .more { display: block; width: 100%; min-height: 48px; text-align: center; color: var(--blue); font-size: 15px; border-top: 1px solid var(--line); }
+  .pf .none { padding: 22px 0; color: var(--muted); }
+  /* 每年、每个月：卖掉的和股息分开写 */
+  .pf .ys { display: grid; grid-template-columns: repeat(auto-fill,minmax(100px,1fr)); gap: 8px; margin-top: 14px; }
+  .pf .cal { display: grid; grid-template-columns: repeat(6,1fr); margin-top: 14px; }
+  .pf .cal>* { border-top: 1px solid var(--line); padding: 9px 2px 10px; min-height: 60px; text-align: center; }
+  .pf .ys button { border: 1px solid var(--line); border-radius: 10px; padding: 9px 4px 10px; }
+  .pf .ys button[aria-pressed=true] { border-color: #8796a5; }
+  .pf .ys button, .pf .cal button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+  .pf .ys span, .pf .cal span { display: block; font-size: 15px; }
+  .pf .ys p, .pf .cal p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 5px; font-size: 14.5px; line-height: 1.5; }
+  .pf .ys i, .pf .cal i { font-style: normal; color: var(--muted); }
+  .pf .cal button[aria-pressed=true] { background: var(--sel); box-shadow: inset 0 0 0 1.5px #8796a5; border-radius: 10px; }
+  .pf .cal>div { color: var(--muted); }
+  .pf .bars { display: flex; height: 96px; margin-top: 16px; position: relative; }
+  .pf .bars div { flex: 1; position: relative; }
+  .pf .bars i { position: absolute; left: 50%; width: 58%; max-width: 20px; transform: translateX(-50%); border-radius: 2px; min-height: 2px; }
+  .pf .bars.one i { opacity: .45; }
+  .pf .bars.one .on i { opacity: 1; }
+  .pf .bars hr { position: absolute; left: 0; right: 0; border: 0; border-top: 1px solid #3a4653; }
+  .pf .bl { display: flex; color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .pf .bl span { flex: 1; text-align: center; }
+  .pf .bl .on { color: var(--text); font-weight: 600; }
+  @media(min-width:960px) {
+    .pf { padding: 10px 0 60px; }
+    .pf .sum { justify-content: flex-start; gap: 80px; }
+    .pf .sum>:last-child:not(:first-child) { text-align: left; }
+    .pf .two { grid-template-columns: minmax(0,1.06fr) minmax(0,1fr); margin-top: 30px; padding-top: 0; }
+    .pf .two>div { padding-top: 28px; }
+    .pf .two>:first-child { padding-right: 36px; }
+    .pf .two>:last-child { border-left: 1px solid var(--line); padding-left: 36px; }
+    .pf .cal { grid-template-columns: repeat(4,1fr); }
+    .pf .two.sp>:first-child { display: flex; flex-direction: column; }
+    .pf .ch { flex: 1; height: auto; min-height: 270px; max-height: 430px; }
+  }
+  @media(max-width:959px) {
+    .pf .two>:last-child { margin-top: 26px; }
+    .pf .two.sp>:last-child { border-top: 1px solid var(--line); padding-top: 26px; }
+    .pf { max-width: 680px; }
+  }
+  @media(max-width:640px) {
+    .pf .sum .val { font-size: 42px; }
+    .pf .kv b { font-size: 24px; }
+    .pf .r { gap: 8px; }
+    .pf .r b { font-size: 15px; }
+    .pf .r small { font-size: 13px; }
+    .pf .r.h { font-size: 13px; }
+    .pf .cal { grid-template-columns: repeat(3,1fr); }
+    .pf .ch { height: 205px; }
+  }
   .pf-empty { text-align: center; color: var(--muted); padding: 30px 10px; }
   /* Google 登入按钮：载入中 / 载入不了（V3-07 A） */
   .gsi-wait { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; padding: 10px 0; }
@@ -491,11 +537,10 @@
     .topbar { margin-bottom: 14px; }
     h1, .subtitle { display: none; }
     /* 手指按得到（44 高）；字 16：iPhone 点进小过 16 的格子会自己放大画面 */
-    input, select, button.action, .pf-seg button { min-height: 44px; }
+    input, select, button.action { min-height: 44px; }
     input, select, #apex-body select, #apex-body input[type=text] { font-size: 16px; min-width: 0; }
     .acct-row input, .acct-row select { height: auto; }
     input[type=checkbox], #apex-body input[type=checkbox] { min-height: 0; width: 20px; height: 20px; }
-    .pf-seg button { min-width: 44px; padding: 4px 14px; font-size: 14px; }
     /* 投资者、户口各一整行；券商 + 股票同一行（3:2）。再窄就四格各一行，字才不会被切 */
     #main-filter { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); padding: 6px; }
     #main-filter label { display: none; }
@@ -868,8 +913,7 @@
     <div><b>预览：这是投资者登入後会看到的组合页。</b>投资者现在<b>还看不到</b>，等你跑一阵子确认数字没问题再打开。</div>
     <div class="pf-pick"><label for="pf-client">用这位投资者的眼睛看</label><select id="pf-client" onchange="pfPick(this.value)"></select></div>
   </div>
-  <div class="pf-status" id="pf-status" hidden></div>
-  <div class="pf" id="pf-root"></div>
+  <div class="pf" id="pf"></div>
 </div>
 
 <div class="tab" id="tab-holdings">
@@ -5982,7 +6026,7 @@ async function exportJSON() {
 function exportCSV() {
   const { realizedByTx, costByTx } = computePortfolio();
   rightsEndZero(realizedByTx, costByTx);
-  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
+  const esc = v => { const s = String(v); return `"${/^[=+\-@\t\r]/.test(s) && isNaN(s) ? "'" : ""}${s.replace(/"/g, '""')}"`; };   // 文字用 = + - @ 开头，Excel 会当公式跑 -> 前面加 '（数目不加）
   let csv = "﻿record_type,investor_code,investor,account,stock_account,date,counter,type,qty,price,gross,brokerage,stamp_duty,clearing,net_amount,p_l,p_l_pct,broker,acct_type,entry_time,note\n";
   for (const t of [...db.transactions].sort((a, b) => a.date.localeCompare(b.date))) {
     const c = clientById(t.clientId);
@@ -6046,30 +6090,19 @@ function clearAll() {
   save();
 }
 
-// ================= 投资者组合页（V3-06 第二阶段）=================
-// 投资者登入後看到的：总览（含今天赚亏）、走势、持仓、盈亏日历（每天 / 每月 / 股息）、哪几支赚哪几支亏（V3-48）。
-// 走势线 / 日历用「方案 B」（Dallen 10/4 确认）：从交易记录回推每天的持股，配每天的收盘价。
-//   收盘价来自 /api/closes（Worker 已把 Yahoo 的拆股调整乘回去，变回当天真正的成交价）。
-// 盈亏一律沿用 computePortfolio（只是喂它「到某一天为止」的交易）—— 成本 / 已实现跟持仓页同一套算法，引擎一个字没动。
-// 回报率 % 用 C「平均投入」（Modified Dietz，Dallen 10/4 改选）：原本选的 B 时间加权，在进出资金大、次数多的投资者身上
-//   会出现「赚钱却显示负 %」（例如赚了一千多，却显示 −9%）。C 的正负一定跟赚亏金额一样。
-// 佣金费用投资者看不到（10/4 决定），盈亏本身已扣费用。
+// ================= 投资者组合页（V3-06 第二阶段；V3-52 新设计，Dallen 2027-01-02 点头）=================
+// 上面：股票市值、今天涨跌。中间：Net gain 走势、还没卖的（paper）。下面：每年每月卖掉的和股息、每一笔。
+// Net gain = 卖掉的 ＋ 股息，还没卖的另外写、不加进去（Dallen 2027-01-02 定）。整页没有一个数目是 paper 加 Net gain。
+// 赚亏、成本一律来自 computePortfolio（引擎一个字没动）；佣金费用投资者看不到，赚亏本身已扣费用。
+// 只有「今天涨跌」要旧股价（前一个交易日的收市价）：其他的马上画，不等它。
 // 只在打开这个分页时计算，不进 renderAll 的平常路径。
 const PORTFOLIO_FOR_CLIENTS = false;   // ⚠️ 对账完、Dallen 点头之前，投资者看不到这一页
-const pf = { clientId: null, range: "all", line: "pl", cal: "d", year: null, month: null, how: false, hist: null, busy: false, again: false, closes: {}, closesDay: "", day: "", bad: new Set() };
-const pfNf = (n, d = 2) => Math.abs(n).toLocaleString("en-MY", { minimumFractionDigits: d, maximumFractionDigits: d });
-const pfRm = (n, d = 2) => (n < 0 ? "−" : "") + "RM " + pfNf(n, d);
-const pfPc = x => (x > 0 ? "+" : x < 0 ? "−" : "") + pfNf(x * 100, 1) + "%";
-const pfCls = n => Math.round(n) > 0 ? "up" : Math.round(n) < 0 ? "dn" : "";
-const pfS = (n, unit = "RM ") => (Math.round(n) > 0 ? "+" : Math.round(n) < 0 ? "−" : "") + unit + pfNf(Math.round(n), 0);
-const pfShort = n => Math.abs(n) < 99999.5 ? pfS(n, "") : (n > 0 ? "+" : "−") + (Math.abs(n) < 999950 ? pfNf(n / 1000, 0) + "k" : pfNf(n / 1e6, 2) + "M");   // 日历的格子小，十万以上缩写
-const pfAxis = v => (v < -1e-9 ? "−" : "") + (Math.abs(v) >= 1e6 ? +(Math.abs(v) / 1e6).toFixed(2) + "M" : Math.abs(v) >= 1000 ? +(Math.abs(v) / 1000).toFixed(1) + "k" : +Math.abs(v).toFixed(1));
-const pfPx = n => n.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 4 : 3 });
-const pfDate = (d, year) => d.slice(8) + "/" + d.slice(5, 7) + (year ? "/" + d.slice(0, 4) : "");
-const pfDow = d => "日一二三四五六"[new Date(d + "T00:00:00Z").getUTCDay()];
+const PF_VIEW = { rg: "all", yr: "", mo: "", all1: false, all2: false, all3: false, at: null };   // 正在看什么：走势多长、哪一年（空白 = 最新那年）、哪个月（空白 = 整年）、三个「看全部」、走势上点着哪一天
+const pf = { clientId: null, seen: null, html: "", day: "", B: null, closes: {}, pay: {}, askDay: "", ...PF_VIEW };
+const pfDate = d => d.split("-").reverse().join("/");
+const pfReal = d => /^\d{4}-\d\d-\d\d$/.test(d) && !isNaN(Date.parse(d));   // 真的日期才算，才画（日期也是云端来的字）
 const pfWeekday = d => { const w = new Date(d + "T00:00:00Z").getUTCDay(); return w !== 0 && w !== 6; };
-function pfStatus(msg) { const el = document.getElementById("pf-status"); if (!el) return; el.hidden = !msg; el.textContent = msg || ""; }
-function pfPick(id) { pf.clientId = id; pf.month = null; pf.year = null; pfCompute(); }
+function pfPick(id) { pf.clientId = id; pfCompute(); }
 
 async function pfShow() {
   const isClient = viewerRole === "client";
@@ -6087,396 +6120,298 @@ async function pfShow() {
   await pfCompute();
 }
 
-// 抓这位投资者所有股票的每日收盘价（已抓过的不重抓）
-async function pfLoadCloses(syms, from) {
-  if (pf.closesDay !== mytNow().date) { pf.closes = {}; pf.bad = new Set(); pf.closesDay = mytNow().date; }   // 昨天中午抓的价，今天不可以当「昨收」
-  const need = syms.filter(s => !pf.closes[s] || pf.closes[s].from > from);
-  if (!need.length) return "";
-  pfStatus(`正在抓 ${need.length} 支股票的历史收盘价…`);
-  let err = "";
-  for (let i = 0; i < need.length; i += 40) {          // Worker 一次最多 40 支
-    const chunk = need.slice(i, i + 40);
-    try {
-      const r = await fetch(apiUrl(`/api/closes?symbols=${encodeURIComponent(chunk.join(","))}&from=${from}`));
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const j = await r.json();
-      for (const s of chunk) {
-        const x = (j.data || {})[s];
-        if (x && Array.isArray(x.d)) { const m = {}; x.d.forEach((d, k) => m[d] = x.c[k]); pf.closes[s] = { from, d: x.d, map: m }; pf.bad.delete(s); }
-        else if (x && /of null|404/.test(String(x.error))) pf.bad.delete(s);
-        else pf.bad.add(s);
-      }
-    } catch (e) { err = e.message; chunk.forEach(s => pf.bad.add(s)); }
-  }
-  pfStatus("");
-  const n = need.filter(s => pf.bad.has(s)).length;
-  return n ? `${n} 支${err ? "，" + err : ""}` : "";
-}
-
+// 先画；昨收和派息日抓到了会再画一次。抓不到的，下次重画会再问
 async function pfCompute() {
-  if (pf.busy) { pf.again = true; return; }
-  pf.busy = true;
-  try { do { pf.again = false; await pfComputeOne(pf.clientId); } while (pf.again); } finally { pf.busy = false; }
-}
-async function pfComputeOne(cid) {
-  const root = document.getElementById("pf-root");
-  if (!cid) { root.innerHTML = `<div class="pf-empty">还没有投资者有交易记录。</div>`; pfStatus(""); return; }
-  const txs = db.transactions.filter(t => t.clientId === cid);
-  if (!txs.length) { root.innerHTML = `<div class="pf-empty">这位投资者还没有交易记录。</div>`; return; }
-  const from = txs.reduce((m, t) => t.date < m ? t.date : m, "9999-12-31");
-  if (from > mytNow().date) { pf.hist = null; pf.day = mytNow().date; root.innerHTML = `<div class="pf-empty">这位投资者的交易日期都在将来（最早 ${esc(pfDate(from, true))}），到了那天才画得出来。${viewerRole === "client" ? "" : "日期打错的话，请到「交易」页改。"}</div>`; pfStatus(""); return; }
-  const syms = [...new Set(txs.filter(t => !unlisted(t.ticker)).map(t => db.symbols[t.ticker]).filter(Boolean))];
-  const err = await pfLoadCloses(syms, from);
-  if (pf.clientId !== cid) return;   // 抓价的时候换了人：不画，外面会替新的那位再来一次
-  const old = pf.hist, was = old && old.cid === cid ? old.days[old.days.length - 1] : "";
-  pf.hist = pfBuild(cid); pf.day = mytNow().date;
-  // 原本看的是最新那个月 / 年 -> 跟到新的；换了人 -> 从最新的看起；自己翻到旧的月就留着
-  const now = pf.hist ? pf.hist.days[pf.hist.days.length - 1] : "";
-  if (!was || pf.month === was.slice(0, 7)) pf.month = now.slice(0, 7);
-  if (!was || pf.year === was.slice(0, 4)) pf.year = now.slice(0, 4);
-  pfRender();
-  if (err) pfStatus(`有些历史收盘价抓不到（${err}），那几支在走势线上会标成缺价，每月算不准的会写「—」。稍後重新打开这一页会再抓。`);
+  pfDraw();
+  if (pf.B) await Promise.all([pfLoadCloses(pf.B), pfLoadPay(pf.B)]);
 }
 
-// 某支股票某一天的价：最後一天用现价（跟持仓页一致）；其他天用收盘价，停牌 / 假期往前找最多 7 天
-function pfPrice(tk, day, isLast) {
-  if (isLast && db.prices[tk] && db.prices[tk].price > 0) return db.prices[tk].price;
-  const c = pf.closes[db.symbols[tk]];
-  if (!c) return null;
-  if (c.map[day] != null) return c.map[day];
-  let lo = 0, hi = c.d.length - 1, at = -1;
-  while (lo <= hi) { const mid = (lo + hi) >> 1; if (c.d[mid] <= day) { at = mid; lo = mid + 1; } else hi = mid - 1; }
-  if (at < 0) return null;
-  const gap = (new Date(day + "T00:00:00Z") - new Date(c.d[at] + "T00:00:00Z")) / 86400000;
-  return gap <= 7 ? c.map[c.d[at]] : null;
-}
-
-// 回推每一天：持股、市值、成本、已实现、累计股息、缺价的股票
-function pfBuild(cid) {
-  const txs = db.transactions.filter(t => t.clientId === cid)
-    .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
-  if (!txs.length) return null;
-  const from = txs[0].date, today = mytNow().date;
-  const set = new Set(txs.map(t => t.date));
-  for (const tk of new Set(txs.map(t => t.ticker))) {
-    const c = pf.closes[db.symbols[tk]];
-    if (c) for (const d of c.d) if (d >= from && d <= today) set.add(d);
+// ---------- 昨收：只问现在拿着的、今天卖掉的那几支，从一年前问起 ----------
+// 一支的答案：{ d: 日期, c: 收市价 }；{ same: true } = 两边来源都答了、这一年都没有成交；{ bad: true } = 抓不到；{ ask } = 正在问
+const PF_CLOSES_BATCH = 20, PF_CLOSES_MS = 25000;   // Worker 一支最多问两边，免费版一次最多 50 个外部请求
+async function pfLoadCloses(B) {
+  const all = [...new Set(B.need.map(tk => db.symbols[tk]))].filter(Boolean), need = all.filter(s => !pf.closes[s] || (pf.closes[s].bad && !pf.closes[s].ask));
+  for (let i = 0; i < need.length; i += PF_CLOSES_BATCH) {
+    const list = need.slice(i, i + PF_CLOSES_BATCH), ask = pfAskCloses(list, B, pf.closes);
+    for (const s of list) pf.closes[s] = { ask, bad: !!pf.closes[s] };
   }
-  // 今天还没有成交（公众假期、开市前）-> 算到上一个交易日为止，不要多出一天「今天 +0」
-  if (pfWeekday(today) && !(lastQuoteTime && mytDateOf(lastQuoteTime) < today)) set.add(today);
-  const days = [...set].filter(d => d <= today && pfWeekday(d)).sort();
-  if (!days.length && from <= today) { let d = lastQuoteTime ? mytDateOf(lastQuoteTime) : today; while (!pfWeekday(d)) d = addDays(d, -1); days.push(d); }   // 只有週末记的交易 -> 先画在上一个交易日
-  // 每个交易日期的持仓状态：用同一个 computePortfolio，只喂「到那天为止」的交易
-  const txDates = [...new Set(txs.map(t => t.date))].sort();
-  // 每天只重算那天有买卖的那几支，其余的照前一天（各支股互不影响）：1,654 笔那位 455 -> 60 毫秒（V3-46）
-  const states = {}, byTk = {}, dayTk = {};
-  for (const t of txs) { (byTk[t.ticker] = byTk[t.ticker] || []).push(t); (dayTk[t.date] = dayTk[t.date] || new Set()).add(t.ticker); }
-  const allTx = db.transactions;
+  await Promise.all(all.map(s => pf.closes[s].ask));
+}
+async function pfAskCloses(list, B, into) {
+  let j = null;
   try {
-    let prev = {};
-    for (const D of txDates) {
-      const cur = { ...prev };
-      for (const tk of dayTk[D]) { db.transactions = byTk[tk].filter(t => t.date <= D); Object.assign(cur, computePortfolio().pos); }
-      states[D] = prev = cur;
-    }
-  } finally { db.transactions = allTx; }
-  const divs = db.dividends.filter(d => d.clientId === cid).sort((a, b) => a.date.localeCompare(b.date));
-  // 买进 / 卖出的钱记在「它开始影响持股的那一天」= 交易日期当天或之後第一个交易日。
-  // （有交易日期落在週末，例如 2026-09-05 星期六 —— 以前直接漏掉，期初 + 盈亏 + 买卖就对不上期末）
-  const firstDayOnOrAfter = d => { let lo = 0, hi = days.length - 1, at = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (days[m] >= d) { at = m; hi = m - 1; } else lo = m + 1; } return at; };
-  const BUY = days.map(() => 0), SELL = days.map(() => 0), XIN = days.map(() => false), XOUT = days.map(() => false);
-  for (const t of txs) {
-    if (t.date > today) continue;
-    let k = firstDayOnOrAfter(t.date);
-    if (k < 0) k = days.length - 1;
-    if (isXferIn(t) && !XFER_IPO_NOTE.test(t.note)) XIN[k] = true;   // 转入：照原来的成本记，转入前的涨跌会落在这一天 -> 画面要讲
-    if (t.type === "buy") BUY[k] += netAmount(t);
-    else if (t.type === "sell") SELL[k] += netAmount(t);
-    else if (isTransfer(t) && xferAway(t)) { SELL[k] += xferAwayCost(t); XOUT[k] = true; }   // 转去别家：钱等於拿走成本那么多；还没卖的涨跌也跟着走 -> 画面要讲
+    const r = await Promise.race([fetch(apiUrl(`/api/closes?klse=1&symbols=${encodeURIComponent(list.join(","))}&from=${addDays(B.now, -366)}`)), new Promise(done => setTimeout(done, PF_CLOSES_MS))]);
+    if (r && r.ok) j = await r.json();
+  } catch (e) { /* 断线：下面全部当抓不到 */ }
+  for (const s of list) {
+    const x = j && j.data && j.data[s], ok = x && Array.isArray(x.d) && Array.isArray(x.c), last = ok && x.d.length ? x.d[x.d.length - 1] : "";
+    // 旧版 Worker 只问一边：答「没有」、或最後一天太旧，都不能当真
+    into[s] = !ok || (!j.klse && last < addDays(B.day, -7)) ? { bad: true } : last ? { d: x.d, c: x.c } : { same: true };
   }
-  const BAD = new Set(txs.map(t => t.ticker).filter(tk => pf.bad.has(db.symbols[tk])));
-  const CAL = !BAD.size || txs.some(t => { const c = pf.closes[db.symbols[t.ticker]]; return c && c.d.length && c.d[0] <= from && c.d[c.d.length - 1] >= days[Math.max(0, days.length - 2)]; });
-  const h = { cid, days, from, XIN, XOUT, BAD, CAL, NONE: [], V: [], Cp: [], PL: [], D: [], MISS: [], BUY, SELL, pos: {}, DAY: [], SKIP: [], PLT: {} };
-  let si = -1, di = 0, divCum = 0, heldPrev = [];
-  for (let k = 0; k < days.length; k++) {
-    const day = days[k], last = k === days.length - 1;
-    while (si + 1 < txDates.length && txDates[si + 1] <= (last ? today : day)) si++;
-    while (di < divs.length && divs[di].date <= (last ? today : day)) divCum += divs[di++].total || 0;
-    const pos = si >= 0 ? states[txDates[si]] : {};
-    let v = 0, cp = 0, r = 0;
-    const miss = [], plt = {}, held = [];
-    for (const key in pos) {
-      const p = pos[key];
-      r += p.realized || 0;
-      plt[p.ticker] = (plt[p.ticker] || 0) + (p.realized || 0);
-      if (!(p.qty > 1e-9)) continue;
-      held.push(p.ticker);
-      const px = pfPrice(p.ticker, day, last);
-      if (px == null) { if (!unlisted(p.ticker) && !miss.includes(p.ticker)) miss.push(p.ticker); continue; }
-      v += p.qty * px; cp += p.cost;
-      plt[p.ticker] += p.qty * px - p.cost;
-    }
-    // 那天赚亏 = 每支「今天累计 − 前一天累计」加起来。今天或前一天没有价的那支不算（不然价一补上，整笔盈亏会全部跳进那一天）
-    const skip = [...new Set([...miss, ...(k ? h.MISS[k - 1] : [])])];
-    let dd = 0; for (const tk in plt) if (!skip.includes(tk)) dd += plt[tk] - (h.PLT[tk] || 0);
-    h.DAY.push(dd); h.SKIP.push(skip); h.PLT = plt;
-    h.NONE.push(held.length + heldPrev.length > 0 && [...held, ...heldPrev].every(tk => skip.includes(tk) || unlisted(tk)) && Math.round(dd) === 0); heldPrev = held;
-    h.V.push(v); h.Cp.push(cp); h.PL.push(v - cp + r); h.D.push(divCum); h.MISS.push(miss);
+  pfDraw();
+}
+// ---------- 派息日：只问最近 90 天除息的那几支（只送代码），用「代码 ＋ 除息日」对。旧版 Worker、断线 -> 没有派息日，画面照样正常 ----------
+const PF_PAY_DAYS = 90;
+async function pfLoadPay(B) {
+  const pay = pf.pay, codes = [...new Set(B.DIV.filter(e => e.d >= addDays(B.now, -PF_PAY_DAYS)).map(e => divCode(e.k)))].filter(c => c && !pay[c]);
+  if (!codes.length) return;
+  for (const c of codes) pay[c] = {};
+  const { data } = await fetchPasDividends(codes);
+  for (const c of codes) if (data[c]) pay[c] = Object.fromEntries(data[c].filter(x => /^\d{4}-\d\d-\d\d$/.test(x.payDate || "")).map(x => [x.exDate, x.payDate])); else delete pay[c];
+  pfDraw();
+}
+
+// ---------- 算 ----------
+// 去掉仙之後，几个数目加起来还是要等於总数
+function pfFit(a, T) {
+  const R = a.map(Math.round); let d = Math.round(T) - R.reduce((x, y) => x + y, 0);
+  const s = Math.sign(d);
+  for (const i of a.map((v, i) => i).sort((i, j) => s * ((a[j] - R[j]) - (a[i] - R[i])))) { if (!d) break; R[i] += s; d -= s; }
+  return R;
+}
+const pfSum = L => L.reduce((a, e) => a + e.n, 0);
+const pfIn = (L, p) => L.filter(e => e.d.startsWith(p));   // 那一年、那个月的
+// 用同一个 computePortfolio，只喂这几笔
+function pfRun(list) {
+  const all = db.transactions;
+  try { db.transactions = list; const r = computePortfolio(); rightsEndZero(r.realizedByTx, r.costByTx); return r; } finally { db.transactions = all; }
+}
+// 每一支（几个户口合成一行）：股数、总成本、卖掉的赚亏
+function pfByStock(pos) {
+  const K = {};
+  for (const p of Object.values(pos)) {
+    const x = K[p.ticker] || (K[p.ticker] = { q: 0, c: 0, re: 0 });
+    x.re += p.realized || 0;
+    if (p.qty > 1e-9) { x.q += p.qty; x.c += p.cost; }
   }
-  h.pos = si >= 0 ? states[txDates[si]] : {};
-  return h;
+  return K;
 }
-
-// C：盈亏 ÷ 这段期间平均放在股票里的钱（Modified Dietz）。
-// 分母 = 期初市值 + 每笔买进 / 卖出的钱 × 「它留在股票里的天数 ÷ 整段天数」：
-//   月初放进来的算整笔，月底才放进来的只算一点点；卖出拿回的钱同样按天数扣掉。
-// 分母是正的，所以 % 的正负一定跟赚亏金额一样。分母不是正数（例如一开头就几乎全卖光）就不显示 %。
-function pfMd(h, a, b) {
-  if (!h.CAL) return null;   // 历史价抓不到，不知道哪几天有开市
-  const pl = h.PL[b] - (a > 0 ? h.PL[a - 1] : 0);
-  const day = d => new Date(d + "T00:00:00Z").getTime();
-  const t0 = day(a > 0 ? h.days[a - 1] : h.days[a]), t1 = day(h.days[b]), T = (t1 - t0) || 1;
-  let den = a > 0 ? h.V[a - 1] : 0;
-  for (let i = a; i <= b; i++) {
-    const f = h.BUY[i] - h.SELL[i];
-    if (f) den += f * (t1 - day(h.days[i])) / T;
+function pfBuild(cid) {
+  const now = mytNow().date, txs = db.transactions.filter(t => t.clientId === cid && pfReal(t.date) && t.date <= now).sort((a, b) => a.date.localeCompare(b.date));   // 日期在今天以後的不算
+  const { pos, realizedByTx, costByTx } = pfRun(txs), rights = rightsSet(), K = pfByStock(pos), SELL = [], DIV = [];
+  for (const tk in K) {
+    const x = K[tk], p = db.prices[tk];
+    x.w = rights.has(cid + "|" + tk) ? "R" : ""; x.p = p && p.price > 0 ? p.price : 0; x.un = x.q && x.p ? x.q * x.p - x.c : 0;
   }
-  return den > 0 ? pl / den : null;
-}
-const pfPcN = x => x == null ? "—" : pfPc(x);
-
-// 一段按钮（走势的赚亏 / 市值、时间；日历的每天 / 每月 / 股息）
-const pfSeg = (id, key, items, wide) => `<div class="pf-seg${wide ? " wide" : ""}" id="${id}">${items.map(([k, t]) => `<button type="button" data-v="${k}" class="${pf[key] === k ? "on" : ""}" aria-pressed="${pf[key] === k}">${t}</button>`).join("")}</div>`;
-function pfSegOn(id, key, after) {
-  document.getElementById(id).onclick = ev => { const b = ev.target.closest("button"); if (b) { pf[key] = b.dataset.v; pfSegMark(id, key); after(); } };
-}
-function pfSegMark(id, key) {
-  document.querySelectorAll(`#${id} button`).forEach(x => { const on = x.dataset.v === pf[key]; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on); });
-}
-
-function pfRender() {
-  const h = pf.hist, root = document.getElementById("pf-root");
-  if (!h || !h.days.length) { root.innerHTML = `<div class="pf-empty">这位投资者还没有交易记录。</div>`; return; }
-  const last = h.days[h.days.length - 1];
-  if (!pf.year) pf.year = last.slice(0, 4);
-  if (!pf.month) pf.month = last.slice(0, 7);
-  root.innerHTML = `<div class="pf-grid"><div class="pf-col">
-    <div class="pf-panel" id="pf-ov"></div>
-    <div class="pf-panel">
-      <div class="pf-row"><h3>走势</h3>${pfSeg("pf-line", "line", [["pl", "赚亏"], ["v", "市值"]])}</div>
-      <div class="pf-read num" id="pf-read" aria-live="polite"></div>
-      <svg id="pf-trend" viewBox="0 0 340 176" role="img" aria-label="走势"></svg>
-      ${pfSeg("pf-range", "range", [["1w", "1周"], ["1m", "1个月"], ["ytd", "今年"], ["all", "全部"]], true)}
-      <div class="pf-cap" id="pf-tcap"></div>
-    </div>
-    <div class="pf-panel" id="pf-rank"></div>
-    </div><div class="pf-col">
-    <div class="pf-panel"><div class="pf-row"><h3 id="pf-hcount">持仓</h3><span class="pf-m">按市值排</span></div><div class="num" id="pf-holds"></div></div>
-    <div class="pf-panel"><div class="pf-row"><h3>盈亏日历</h3>${pfSeg("pf-calm", "cal", [["d", "每天"], ["m", "每月"], ["v", "股息"]])}</div><div class="num" id="pf-cal"></div></div>
-    <div class="pf-panel" id="pf-how"><details${pf.how ? " open" : ""}><summary>数字怎么算？</summary>
-      <p>这里只算股票，不包括户口里的现金，所以会比券商 App 的总额少。</p>
-      <p>赚亏已经扣了买卖费用，不含股息；股息另外写。</p>
-      <p>% 是赚亏除以这段时间平均放在股票里的钱。</p>
-      <p>市值会跟着买进、卖出变动，市值变大不一定是赚。</p>
-      <p>日历里的「—」是休市，或者那天没有价。</p></details></div>
-    </div></div>`;
-  document.querySelector("#pf-how details").ontoggle = ev => { pf.how = ev.target.open; };
-  pfSegOn("pf-line", "line", pfRenderTrend); pfSegOn("pf-range", "range", pfRenderTrend); pfSegOn("pf-calm", "cal", pfRenderCal);
-  pfRenderOverview(); pfRenderTrend(); pfRenderCal(); pfRenderHolds(); pfRenderRank();
+  for (const t of txs) if (t.type === "sell") {
+    const v = realizedByTx[t.id] || 0, c = costByTx[t.id] || 0;
+    if (!t.price && c <= .005 && Math.abs(v) < .005) continue;   // 白拿的附加股到期：没有赚亏，不放
+    SELL.push({ d: t.date, k: t.ticker, q: t.qty, c: c > .005 ? c / t.qty : 0, p: t.price, v, w: K[t.ticker].w });
+  }
+  for (const d of db.dividends) if (d.clientId === cid && pfReal(d.date) && d.date <= now) DIV.push({ d: d.date, k: d.ticker, q: d.qty, x: d.perShare || (d.qty ? d.total / d.qty : 0), v: d.total || 0 });
+  DIV.sort((a, b) => a.d.localeCompare(b.d));
+  for (const L of [SELL, DIV]) pfFit(L.map(e => e.v), L.reduce((a, e) => a + e.v, 0)).forEach((n, i) => L[i].n = n);
+  const held = Object.entries(K).filter(([, x]) => x.q > 0), ev = [...SELL, ...DIV].sort((a, b) => a.d.localeCompare(b.d));
+  // 到每一个有变的日子为止：卖掉的、股息
+  const cum = []; let r = 0, x = 0;
+  for (const e of ev) { e.x == null ? r += e.n : x += e.n; if (cum.length && cum[cum.length - 1].d === e.d) cum.pop(); cum.push({ d: e.d, r, x }); }
+  const B = { cid, now, K, held, SELL, DIV, ev, cum, first: ev.length && ev[0].d < txs[0].date ? ev[0].d : txs[0].date, YS: [...new Set(ev.map(e => e.d.slice(0, 4)))],
+    mv: held.reduce((a, [, x]) => a + x.q * x.p, 0), un: Math.round(held.reduce((a, [, x]) => a + x.un, 0)) };
+  // 价钱是哪一天的：今天有开市就是今天，不然是上一个交易日（週末、假期、开市前）
+  const q = lastQuoteTime ? mytDateOf(lastQuoteTime) : "", workday = (d, n) => { while (!pfWeekday(d)) d = addDays(d, n); return d; };
+  B.day = pfWeekday(now) && !(q && q < now) ? now : q && q <= now ? q : workday(now, -1);
+  for (const t of txs) if (t.date > B.day && pfWeekday(t.date)) B.day = t.date;
+  pfMoves(B, txs, txs.filter(t => workday(t.date, 1) >= B.day));
+  return B;
 }
 
-const pfNames = a => a.slice(0, 4).join("、") + (a.length > 4 ? ` 等 ${a.length} 支` : "");
-// 今天的价还没抓到（刚打开网页那几秒）-> 先不写今天赚亏
-const pfWait = h => h.days[h.days.length - 1] === mytNow().date && !lastQuoteTime;
-function pfRenderOverview() {
-  const h = pf.hist, L = h.days.length - 1, t = mytNow().date;
-  const unreal = h.V[L] - h.Cp[L], pl = h.PL[L], real = pl - unreal, all = pl + h.D[L];
-  const miss = h.MISS[L];
-  const missCost = miss.length ? Object.values(h.pos).filter(p => p.qty > 1e-9 && miss.includes(p.ticker)).reduce((s, p) => s + p.cost, 0) : 0;
-  // 今天 % = 今天赚亏 ÷（昨天的市值 + 今天买进的钱）：大买那天不会变成很吓人的 %
-  const day = h.days[L], skip = h.SKIP[L], none = h.NONE[L], den = (L ? h.V[L - 1] : 0) + h.BUY[L], pct = skip.length ? "" : den > 0 ? pfPc(h.DAY[L] / den) : "—";
-  const total = pfMd(h, 0, L);
-  document.getElementById("pf-ov").innerHTML = `
-    <div class="pf-row"><b>${esc(clientLabel(clientById(pf.clientId)))}</b><span class="pf-m num">${esc(pfDate(day, true))} ${day === t ? "现价" : "收市价"}</span></div>
-    <div class="pf-m" style="margin-top:12px">股票组合价值</div>
-    <div class="pf-big num">RM ${pfNf(h.V[L], 0)}</div>
-    <div class="pf-today num"><span class="pf-m">${day === t ? "今天" : `${esc(pfDate(day))}（星期${pfDow(day)}）`}</span>${pfWait(h) ? `<span class="pf-m">等现价更新</span>`
-      : `<b class="${pfCls(h.DAY[L])}">${none ? "—" : pfS(h.DAY[L])}</b>${pct && `<span class="${pfCls(h.DAY[L])}">${pct}</span>`}${skip.length ? `<span class="pf-m">没算 ${esc(pfNames(skip))}（没有价可比）</span>` : ""}${h.XIN[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有转入的股票，赚亏包括转入前的涨跌</span>` : ""}${h.XOUT[L] ? `<span class="pf-m">${day === t ? "今天" : "那天"}有股票转去别家券商，它还没卖的涨跌从那天起不算在这里</span>` : ""}`}</div>
-    <div class="pf-row"><span>买卖赚的</span><span class="pf-pl num ${pfCls(pl)}">${pfS(pl)}${total == null ? "" : ` (${pfPc(total)})`}</span></div>
-    <div class="pf-m num">从 ${esc(pfDate(h.from, true))} 第一笔交易到现在</div>
-    <div class="pf-split num">
-      <div><span class="pf-m">已实现</span><b class="${pfCls(real)}">${pfS(real, "")}</b></div>
-      <div><span class="pf-m">未实现</span><b class="${pfCls(unreal)}">${pfS(unreal, "")}</b></div>
-      <div><span class="pf-m">收到股息</span><b class="gold">${pfS(h.D[L], "")}</b></div>
-    </div>
-    <div class="pf-row pf-sum"><span>连股息一共赚</span><span class="pf-pl num ${pfCls(all)}">${pfS(all)}</span></div>
-    ${miss.length ? `<div class="pf-warn"><b><span class="pf-wi">⚠</span> ${miss.length} 支抓不到现价：${esc(miss.join("、"))}</b>。成本 ${pfRm(missCost, 0)} 没算进市值，也没算进赚亏和 %，免得少算成亏钱。</div>` : ""}${[...new Set(Object.values(h.pos).filter(p => p.qty > 1e-9).map(p => p.ticker))].map(pfUnlisted).join("")}`;
+// ---------- 今天涨跌 ----------
+// 只讲价钱起落，不含股息：每支 =（还没卖 ＋ 卖掉的）现在 − 前一个交易日。跟 B.day 那天的买卖有关的先整理好
+function pfMoves(B, txs, today) {
+  const K0 = today.length ? pfByStock(pfRun(txs.filter(t => !today.includes(t))).pos) : B.K, zero = { q: 0, c: 0, re: 0 };
+  const M = B.move = {}, row = tk => M[tk] || (M[tk] = { a: K0[tk] || zero, b: B.K[tk] || zero, q: (K0[tk] || zero).q, c: (K0[tk] || zero).c, buy: 0 });
+  for (const tk in B.K) row(tk);
+  for (const t of today) {
+    const m = row(t.ticker);
+    if (isXferIn(t)) { m.q += t.qty; m.c += netAmount(t); }                               // 今天转进来：当作昨天已经拿着，跟昨收比
+    else if (t.type === "transfer_out" && xferAway(t)) { m.q -= t.qty; m.c -= xferAwayCost(t); }   // 今天转走：不算
+    else if (t.type === "buy") m.buy += netAmount(t);
+  }
+  for (const tk in M) if (unlisted(tk) || (M[tk].b.q > 0 && !B.K[tk].p) || !(M[tk].a.q > 0 || M[tk].b.q > 0 || M[tk].buy || M[tk].a.re !== M[tk].b.re)) delete M[tk];   // 没有现价的，市值下面已经写了没算
+  B.need = Object.keys(M).filter(tk => M[tk].q > 1e-9);   // 昨天就拿着的才要昨收
 }
-// 没有上市的凭单：写转换价和到期日；到期前 90 天起变红色。不写值多少钱、该不该换（V3-51）
+// 昨收：那天以前最近一次的收市价，不限几天。null = 抓不到，undefined = 还在抓
+function pfPrev(tk, m, B) {
+  const s = db.symbols[tk], x = pf.closes[s];
+  if (!s || (x && x.bad)) return null;
+  if (!x || x.ask) return undefined;
+  if (x.same) return B.K[tk].p || null;                     // 一年都没有成交 -> 没有变
+  for (let i = x.d.length - 1; i >= 0; i--) if (x.d[i] < B.day) return x.c[i];
+  return Math.max(0, m.c / m.q);                            // 只有当天的价（IPO、送的凭单第一天上市）-> 用成本
+}
+function pfToday(B) {
+  const skip = []; let v = 0, base = 0, n = 0;
+  if (B.day === B.now && !lastQuoteTime) return { wait: true };   // 现价还没抓到
+  for (const tk in B.move) {
+    const m = B.move[tk], y = m.q > 1e-9 ? pfPrev(tk, m, B) : 0;
+    if (y === undefined) return { wait: true };
+    if (y === null) { skip.push(tk); continue; }
+    n++;
+    v += (m.b.q * B.K[tk].p - m.b.c + m.b.re) - (m.q * y - m.c + m.a.re);
+    base += m.q * y + m.buy;
+  }
+  return { v, pct: base > 1 ? v / base * 100 : null, skip, none: !n };
+}
+
+// ---------- 写数字 ----------
+const pfN = v => Math.round(Math.abs(v)).toLocaleString("en-MY");
+const pfS = v => (Math.round(v) > 0 ? "+" : Math.round(v) < 0 ? "−" : "") + pfN(v);
+const pfCls = v => Math.round(v) > 0 ? "up" : Math.round(v) < 0 ? "dn" : "mu";
+const pfPct = v => v == null ? "—" : (v > .04 ? "+" : v < -.04 ? "−" : "") + Math.abs(v).toFixed(1) + "%";
+// 小数：成本、每股股息最少 3 位，1 块以上的价 2 位；不够就多写，0.0014 不可以写成 0.001
+const pfAt = (p, d) => Math.abs(p * 10 ** d - Math.round(p * 10 ** d)) < 1e-6;
+const pfCost = p => p < .1 ? p.toFixed(4) : p.toFixed(3);
+const pfDps = x => x.toFixed(pfAt(x, 3) ? 3 : 4);
+const pfPx = p => p.toFixed(p < 1 ? 3 : 2);
+const pfSold = p => pfAt(p, p < 1 ? 3 : 2) ? pfPx(p) : pfCost(p);
+const pfFree = w => w === "R" ? "附加股" : "送的";
+const pfNames = L => L.slice(0, 3).join("、") + (L.length > 3 ? ` 等 ${L.length} 支` : "");
+
+// ---------- 画 ----------
+const PF_TOP = 8;
+const pfMore = (L, f, w, k) => (pf[k] || L.length <= PF_TOP ? L : L.slice(0, PF_TOP)).map(f).join("") + (pf[k] || L.length <= PF_TOP ? "" : `<button type="button" class="more" data-all="${k}">看全部 ${L.length} ${w}</button>`);
+const pfNum = v => `<b class="${pfCls(v)}">${pfS(v) || 0}</b>`;
+const pfCell = (a, b = "", k = "") => `<div><b${k ? ` class="${k}"` : ""}>${a}</b>${b ? `<small>${b}</small>` : ""}</div>`;
+const pfPl = (v, sub = "") => `<div class="${pfCls(v)}"><b>${pfS(v) || 0}</b>${sub ? `<small>${sub}</small>` : ""}</div>`;
+const pfSec = (t, en, v, sub = "", k = "") => `<div class="sec"><div><h2>${t}</h2><small>${en}</small></div><div>${pfNum(v)}${sub ? `<small class="${k}">${sub}</small>` : ""}</div></div>`;
+
+// 走势：线是「到那天为止的 Net gain」，卖了、除息那天才会动。按 1 周、1 个月、1 年只是拉近看，上面的数目不变
+const PF_RG = [["w", "1 周"], ["m", "1 个月"], ["y", "1 年"], ["all", "全部"]];
+const pfDayNo = d => Date.parse(d) / 864e5;
+function pfUpTo(B, d) { let i = B.cum.length - 1; while (i >= 0 && B.cum[i].d > d) i--; return i < 0 ? { r: 0, x: 0 } : B.cum[i]; }
+// a = 左边是第几天，n = 一共几天；P = 有变的那几天
+function pfTrend(B) {
+  const t = new Date(B.now), day = t.getUTCDate();
+  if (pf.rg === "w") t.setUTCDate(day - 7);
+  else { t.setUTCMonth(t.getUTCMonth() - (pf.rg === "y" ? 12 : 1)); if (t.getUTCDate() !== day) t.setUTCDate(0); }   // 31 号往回一个月没有 31 -> 那个月最後一天
+  const from = t.toISOString().slice(0, 10), zoom = pf.rg !== "all" && from >= B.first, s = zoom ? from : B.first;   // 没有那么久 -> 从第一笔买卖开始
+  const a = pfDayNo(s) - (zoom ? 0 : 1), n = pfDayNo(B.now) - a, u = zoom ? pfUpTo(B, s) : { r: 0, x: 0 };
+  return { s, a, n, P: [{ i: 0, v: u.r + u.x }, ...B.cum.filter(c => zoom ? c.d > s : true).map(c => ({ i: pfDayNo(c.d) - a, v: c.r + c.x }))] };
+}
+function pfScale(P) {   // 永远从 0 画起，高低才是真的比例
+  const v = P.map(p => p.v), hi = Math.max(0, ...v), lo = Math.min(0, ...v);
+  return { hi, lo, Y: x => hi === lo ? 50 : (hi - x) / (hi - lo) * 100 };
+}
+const pfKv = p => `<div><span>Net gain · ${p.d ? "到 " + pfDate(p.d) : "RM"}</span>${pfNum(p.r + p.x)}</div><div class="pt"><span>卖掉的</span>${pfNum(p.r)}<span>股息</span>${pfNum(p.x)}</div>`;
+const pfAll = B => pfKv({ r: pfSum(B.SELL), x: pfSum(B.DIV) });
+function pfChart(B) {
+  const T = pfTrend(B), P = T.P, { hi, lo, Y } = pfScale(P), z = Y(0), end = Y(P[P.length - 1].v);
+  const L = P.map((p, i) => (i ? `H${(p.i / T.n * 100).toFixed(2)}V` : "0 ") + Y(p.v).toFixed(2)).join("") + "H100", mark = (y, t) => `<i style="${y}">${t}</i>`;
+  const grad = (id, o, A) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">${A.map(([y, k]) => `<stop offset="${y}%" stop-color="var(--${k})" stop-opacity="${o}"/>`).join("")}</linearGradient>`;   // 0 以上绿色，以下红色，刚好 0 是灰色
+  return `<div class="ch" role="img" aria-label="Net gain 的走势，最高 ${pfS(hi) || 0}，最低 ${pfS(lo) || 0}，现在 ${pfS(P[P.length - 1].v) || 0}">${hi ? mark("top:0", pfS(hi)) : ""}${lo ? mark("bottom:0", pfS(lo)) : ""}
+    <div><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs>${grad("pf-ln", 1, [...(hi ? [[z - .9, "up"]] : []), [z - .9, "muted"], [z + .9, "muted"], ...(lo ? [[z + .9, "dn"]] : [])])}${grad("pf-ar", .16, [[z, "up"], [z, "dn"]])}</defs><path d="M0 ${z}L${L}V${z}Z" fill="url(#pf-ar)"/><path d="M0 ${z}H100" stroke="#4a5866" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/><path d="M${L}" fill="none" stroke="url(#pf-ln)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+    ${(hi && z < 4) || (lo && z > 96) ? "" : mark(`top:${z}%`, 0)}<s hidden></s><u style="left:100%;top:${end}%"></u></div></div>`;
+}
+const pfDays = B => `<div class="dt"><span>${pfDate(pfTrend(B).s)}</span><span>${pfDate(B.now)}</span></div>`;
+
+// 还没卖的（paper）
+function pfHold(B) {
+  const L = [...B.held].sort((a, b) => b[1].q * b[1].p - a[1].q * a[1].p), V = pfFit(L.map(([, x]) => x.un), B.un), W = pfFit(L.map(([, x]) => x.q * x.p), B.mv), cost = L.reduce((a, [, x]) => a + (x.p ? x.c : 0), 0);
+  const each = x => x.c > .005 ? pfCost(x.c / x.q) : pfFree(x.w);
+  return pfSec("还没卖", "Unrealised · paper", B.un, cost > .005 ? pfPct(B.un / cost * 100) : "", pfCls(B.un)) + (!L.length ? `<p class="none">现在没有拿着股票</p>`
+    : `<div class="r h"><span>股票</span><span>市值 / 股数</span><span>现价 / 成本</span><span>赚亏</span></div>` + pfMore(L, ([k, x], i) => x.p
+      ? `<div class="r">${pfCell(esc(k))}${pfCell(pfN(W[i]), pfN(x.q))}${pfCell(pfPx(x.p), each(x))}${pfPl(V[i], x.c > .005 ? pfPct(x.un / x.c * 100) : "")}</div>`
+      : `<div class="r">${pfCell(esc(k))}${pfCell("—", pfN(x.q))}${pfCell(unlisted(k) ? "没有上市" : "没有价", each(x), "warn")}${pfCell("—")}${unlisted(k) ? pfUnlisted(k) : ""}</div>`, "支", "all1"));
+}
+// 没有上市的凭单：写换股价和到期日；到期前 90 天起变红色。不写值多少钱、该不该换（V3-51）
 function pfUnlisted(tk) {
-  const u = unlisted(tk); if (!u) return "";
-  const t = mytNow(), left = Math.round((Date.parse(u.exp) - Date.parse(t.date)) / 86400000), over = left < 0 || (left === 0 && t.mins >= 17 * 60), d = pfDate(u.exp, true);
-  return `<div class="pf-warn${left <= 90 ? " due" : ""}">${over ? `<b>${esc(tk)} 已经在 ${esc(d)} 到期作废。</b>`
-    : `${left <= 90 ? `<b>${left ? `还有 ${left} 天到期` : "今天到期"}。</b>` : ""}<b>${esc(tk)} 没有上市，所以没有股价。</b>转换价 RM&nbsp;${pfNf(u.price)}，1 张换 1 股 ${esc(u.of)}。<b>${esc(d)} 下午 5 点到期，过了就作废。</b>`}市值和赚亏没有算它。</div>`;
+  const u = unlisted(tk), t = mytNow(), left = Math.round((Date.parse(u.exp) - Date.parse(t.date)) / 86400000), over = left < 0 || (left === 0 && t.mins >= 17 * 60), d = pfDate(u.exp);
+  return `<p${left <= 90 ? ` class="dn"` : ""}>${over ? `${d} 已经到期作废` : `${left > 90 ? "" : left ? `还有 ${left} 天，` : "今天到期，"}每张可以用 RM ${pfPx(u.price)} 换 1 股，到 ${d} 为止`}</p>`;
 }
 
-function pfRangeStart(h, r) {
-  const L = h.days.length - 1;
-  if (r === "1w" && h.CAL) return Math.max(0, L - 4);
-  if (r === "all") return 0;
-  if (r === "ytd") { const i = h.days.findIndex(d => d >= h.days[L].slice(0, 4) + "-01-01"); return i < 0 ? L : i; }
-  const end = new Date(h.days[L] + "T00:00:00Z"); if (r === "1w") end.setUTCDate(end.getUTCDate() - 7); else end.setUTCMonth(end.getUTCMonth() - 1);
-  const i = h.days.findIndex(d => d > end.toISOString().slice(0, 10)); return i < 0 ? L : i;
+// 每年、每个月：卖掉的、股息分开写。直条是两个加起来
+function pfMonths(B, yr) {
+  const line = (w, L) => L.length ? `<p><i>${w}</i>${pfNum(pfSum(L))}</p>` : "", both = p => line("卖掉", pfIn(B.SELL, p)) + line("股息", pfIn(B.DIV, p));
+  const M = Array.from({ length: 12 }, (_, i) => { const k = `${yr}-${String(i + 1).padStart(2, "0")}`, L = pfIn(B.ev, k); return { k, n: i + 1, has: L.length, v: pfSum(L) }; });
+  const hi = Math.max(0, ...M.map(m => m.v)), lo = Math.min(0, ...M.map(m => m.v)), sp = hi - lo || 1, z = hi / sp * 100, on = m => m.k === pf.mo ? ` class="on"` : "";
+  return `<h2>每个月</h2><div class="ys">${B.YS.map(y => `<button type="button" data-yr="${y}" aria-pressed="${y === yr}"><span>${y}</span>${both(y)}</button>`).join("")}</div>
+    <div class="cal">${M.map(m => m.has ? `<button type="button" data-mo="${m.k}" aria-pressed="${m.k === pf.mo}"><span>${m.n} 月</span>${both(m.k)}</button>` : `<div><span>${m.n} 月</span></div>`).join("")}</div>
+    <div class="bars${pf.mo ? " one" : ""}" aria-hidden="true"><hr style="top:${z}%">${M.map(m => `<div${on(m)}>${m.v ? `<i style="height:${Math.abs(m.v) / sp * 100}%;${m.v > 0 ? "bottom:" + (100 - z) : "top:" + z}%;background:var(--${m.v > 0 ? "up" : "dn"})"></i>` : ""}</div>`).join("")}</div>
+    <div class="bl" aria-hidden="true">${M.map(m => `<span${on(m)}>${m.n}</span>`).join("")}</div>`;
 }
-function pfTicks(lo, hi, n) {
-  const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const st = [1, 2, 2.5, 5, 10].map(x => x * mag).find(x => x >= raw);
-  const t = []; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-6; v += st) t.push(v); return t;
-}
-const pfSvg = (tag, attrs, parent) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const a in attrs) e.setAttribute(a, attrs[a]); if (parent) parent.appendChild(e); return e; };
-
-function pfRenderTrend() {
-  const h = pf.hist, svg = document.getElementById("pf-trend"), isPl = pf.line === "pl"; svg.textContent = "";
-  // 期间从「前一天收盘」算起（券商「今年以来」也是这样）；赚亏从 0 开始，看这段期间赚了多少
-  const e = h.days.length - 1, sR = pfRangeStart(h, pf.range), s = sR > 0 ? sR - 1 : 0, base = sR > 0 ? h.PL[sR - 1] : 0;
-  const val = i => isPl ? h.PL[i] - base : h.V[i];
-  const W = 340, Ht = 176, pl = 44, pr = 8, pt = 12, pb = 28;
-  const xs = i => pl + (e === s ? (W - pl - pr) / 2 : (i - s) / (e - s) * (W - pl - pr));
-  let lo = isPl ? 0 : Infinity, hi = isPl ? 0 : -Infinity;
-  for (let i = s; i <= e; i++) { lo = Math.min(lo, val(i)); hi = Math.max(hi, val(i)); }
-  const pad = (hi - lo) * 0.08 || Math.max(Math.abs(hi) * 0.02, 1);
-  if (isPl) { if (hi > 0) hi += pad; if (lo < 0) lo -= pad; if (hi === lo) hi = 1; } else { lo = Math.max(0, lo - pad); hi += pad; }
-  const ys = v => pt + (1 - (v - lo) / (hi - lo)) * (Ht - pt - pb);
-  for (const t of pfTicks(lo, hi, 3)) {
-    pfSvg("line", { x1: pl, x2: W - pr, y1: ys(t), y2: ys(t), stroke: Math.abs(t) < 1e-9 && isPl ? "var(--muted)" : "var(--border)", "stroke-width": 1 }, svg);
-    pfSvg("text", { x: pl - 6, y: ys(t) + 4, "text-anchor": "end", fill: "var(--muted)", "font-size": 11 }, svg).textContent = pfAxis(t);
-  }
-  const col = !isPl ? "var(--blue)" : val(e) < -0.5 ? "var(--pf-dn)" : "var(--pf-up)";
-  const pts = []; for (let i = s; i <= e; i++) pts.push(`${xs(i).toFixed(1)},${ys(val(i)).toFixed(1)}`);
-  if (isPl) pfSvg("path", { d: `M${xs(s)},${ys(0)}L${pts.join("L")}L${xs(e)},${ys(0)}Z`, fill: col, opacity: .14 }, svg);
-  pfSvg("path", { d: "M" + pts.join("L"), fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
-  // 缺价的日子：底下一段一段的橘色细带
-  let missDays = 0; const missTk = new Set();
-  for (let i = s; i <= e; i++) {
-    if (!h.MISS[i].length) continue;
-    let j = i; while (j + 1 <= e && h.MISS[j + 1].length) j++;
-    pfSvg("rect", { x: xs(i) - 1, y: Ht - pb + 4, width: Math.max(2, xs(j) - xs(i) + 2), height: 3, rx: 1.5, fill: "var(--pf-warn)" }, svg);
-    for (let q = i; q <= j; q++) h.MISS[q].forEach(t => missTk.add(t));
-    missDays += j - i + 1; i = j;
-  }
-  const longSpan = h.days[s].slice(0, 4) !== h.days[e].slice(0, 4);
-  const dl = (x, i, anchor) => { pfSvg("text", { x, y: Ht - 6, "text-anchor": anchor, fill: "var(--muted)", "font-size": 11 }, svg).textContent = pfDate(h.days[i], longSpan); };
-  dl(pl, s, "start"); if (e > s) dl(W - pr, e, "end");
-  const cross = pfSvg("line", { y1: pt, y2: Ht - pb, stroke: "var(--muted)", "stroke-width": 1, opacity: 0 }, svg);
-  const dot = pfSvg("circle", { r: 4.5, fill: col, stroke: "var(--text)", "stroke-width": 1.5 }, svg);
-  const no = isPl && (pfCant(h, sR, e) || (pf.range === "1w" && !h.CAL)), pct = no ? null : pfMd(h, sR, e);
-  const say = (i, moving) => {
-    dot.setAttribute("cx", xs(i)); dot.setAttribute("cy", ys(val(i))); cross.setAttribute("x1", xs(i)); cross.setAttribute("x2", xs(i)); cross.setAttribute("opacity", moving ? .7 : 0);
-    const m = moving && h.MISS[i].length ? ` <span class="pf-wi">⚠ 没有价：${esc(h.MISS[i].join("、"))}</span>` : "", when = i === e ? "现在" : pfDate(h.days[i], true);
-    document.getElementById("pf-read").innerHTML = `<span class="pf-m">${esc(when)}</span> ` + (isPl
-      ? `<b class="${no ? "" : pfCls(val(i))}">${no ? "—" : pfS(val(i))}</b>${i === e && pct != null ? ` <span class="${pfCls(val(i))}">${pfPc(pct)}</span>` : ""}`
-      : `<b>${pfRm(h.V[i], 0)}</b> <span class="pf-m">成本 ${pfRm(h.Cp[i], 0)}</span>`) + m;
-  };
-  const move = ev => { const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W; say(e === s ? s : Math.max(s, Math.min(e, Math.round(s + (x - pl) / (W - pl - pr) * (e - s)))), true); };
-  svg.onpointermove = svg.onpointerdown = move; svg.onpointerleave = () => say(e); say(e);
-  document.getElementById("pf-tcap").innerHTML = missDays ? `<i>⚠</i> 底下橘色的 ${missDays} 天，${esc(pfNames([...missTk]))} 没有价，没算进去，所以那几天的线不准。` : "";
+// 那一年、那个月的每一笔：卖掉的一组，股息一组
+function pfDeals(B, yr) {
+  const p = pf.mo || yr, a = pfIn(B.SELL, p).reverse(), b = pfIn(B.DIV, p).reverse();
+  const part = (t, en, mid, L, row, k) => L.length ? `<div class="r m g"><div><h3>${t}</h3><small>${en}</small></div><span>${mid}</span><div>${pfNum(pfSum(L))}</div></div>${pfMore(L, row, "笔", k)}` : "";
+  return pfSec(`${yr} 年${pf.mo ? ` ${+pf.mo.slice(5)} 月` : ""}`, "Net gain", pfSum(a) + pfSum(b))
+    + part("卖掉的", "Realised", "成本 → 卖价", a, e => `<div class="r m">${pfCell(esc(e.k), pfDate(e.d))}${pfCell(`${e.c ? pfCost(e.c) : pfFree(e.w)} → ${e.p ? pfSold(e.p) : "到期了"}`, `${e.p ? "卖 " : ""}${pfN(e.q)} 股`)}${pfPl(e.n, e.c ? pfPct(e.v / (e.c * e.q) * 100) : "")}</div>`, "all2")
+    + part("股息", "Dividend", "每股", b, e => {
+      const pay = (pf.pay[divCode(e.k)] || {})[e.d] || "";   // 派息日；不知道、或已经过了 -> 写股数
+      return `<div class="r m">${pfCell(esc(e.k), pfDate(e.d))}<div><b>${pfDps(e.x)}</b>${pay >= B.now ? `<small class="warn">${pfDate(pay)} 才到账</small>` : `<small>${pfN(e.q)} 股</small>`}</div>${pfPl(e.n)}</div>`;
+    }, "all3");
 }
 
-// 历史价抓不到（断网、服务出错），而且这段期间开头的前一天、或最後一天刚好缺那几支 -> 这段的赚亏一定算错，写「—」。
-// 股票本来就没有历史价的不算抓不到：数字照写，下面有 ⚠
-const pfCant = (h, a, b) => [a > 0 ? h.MISS[a - 1] : [], h.MISS[b]].some(m => m.some(tk => h.BAD.has(tk)));
-function pfMonths(h, year) {
-  const out = [], L = h.days.length - 1;
-  for (let m = 1; m <= 12; m++) {
-    const key = `${year}-${String(m).padStart(2, "0")}`;
-    let a = -1, b = -1;
-    for (let i = 0; i <= L; i++) if (h.days[i].startsWith(key)) { if (a < 0) a = i; b = i; }
-    if (a < 0) { out.push({ m, key, empty: true }); continue; }
-    out.push({ m, key, a, b, pl: h.PL[b] - (a > 0 ? h.PL[a - 1] : 0), pct: pfMd(h, a, b), no: pfCant(h, a, b), dv: h.D[b] - (a > 0 ? h.D[a - 1] : 0) });
-  }
-  return out;
+function pfPage(cid) {
+  pf.B = null;
+  if (!cid) return `<div class="pf-empty">还没有投资者有交易记录。</div>`;
+  const txs = db.transactions.filter(t => t.clientId === cid), name = esc((clientById(cid) || {}).name || "");
+  if (!txs.length) return `<div class="who"><b>${name}</b></div><section class="kv sum"><div><span>股票市值 · RM</span><b class="val">0</b><p>还没有买卖。记了第一笔，这里就会出现。</p></div></section>`;
+  const from = txs.reduce((m, t) => t.date < m ? t.date : m, "9999-12-31");
+  if (!txs.some(t => pfReal(t.date) && t.date <= mytNow().date)) return `<div class="pf-empty">这位投资者的交易日期都在将来（最早 ${esc(pfDate(from))}），到了那天才画得出来。${viewerRole === "client" ? "" : "日期打错的话，请到「交易」页改。"}</div>`;
+  const B = pf.B = pfBuild(cid), t = pfToday(B), gap = B.held.filter(([, x]) => !x.p).map(([k]) => k), is = B.day === B.now, label = is ? "今天" : pfDate(B.day).slice(0, 5) + " ";
+  if (!B.YS.includes(pf.yr)) pf.yr = pf.mo = "";
+  const yr = pf.yr || B.YS[B.YS.length - 1];
+  if (!pfIn(B.ev, pf.mo).length) pf.mo = "";
+  return `
+  <div class="who"><b>${name}</b><span>${pfDate(B.day)} ${is ? "现价" : "收市价"}</span></div>
+  <section class="kv sum">
+    <div><span>股票市值 · RM</span><b class="val">${pfN(B.mv)}</b>${B.held.length ? "" : "<p>现在没有拿着股票</p>"}${gap.length ? `<p class="warn">没算 ${esc(pfNames(gap))}，没有股价</p>` : ""}</div>
+    ${!B.mv ? "" : `<div><span>${label}涨跌</span>${t.wait || t.none ? `<b class="mu">—</b>` : pfNum(t.v)}${t.wait ? "" : t.skip.length ? `<small class="mu">没算 ${esc(pfNames(t.skip))}</small>` : `<small class="${pfCls(t.v)}">${pfPct(t.pct)}</small>`}</div>`}
+  </section>
+  <section class="two sp">
+    <div>${B.YS.length ? `<div class="hd"><h2>走势</h2><div class="pill">${PF_RG.map(([k, w]) => `<button type="button" data-rg="${k}" aria-pressed="${k === pf.rg}">${w}</button>`).join("")}</div></div>
+      <div class="kv" id="kv1">${pfAll(B)}</div>${pfChart(B)}${pfDays(B)}` : pfSec("Net gain", "卖掉的 ＋ 股息", 0) + `<p class="none">还没有卖过，也没有股息</p>`}</div>
+    <div id="L1">${pfHold(B)}</div>
+  </section>
+  ${B.YS.length ? `<section class="two"><div id="RE">${pfMonths(B, yr)}</div><div id="L2">${pfDeals(B, yr)}</div></section>` : ""}`;
 }
-// 颜色深浅：跟这一版里最大的那格比
-const pfTint = (v, max, div) => Math.round(v) === 0 ? "" : `style="background:color-mix(in srgb, var(${div ? "--pf-div" : v > 0 ? "--pf-gain" : "--pf-loss"}) ${Math.round(16 + 48 * Math.abs(v) / max)}%, var(--card2))"`;
-function pfRenderCal() {
-  const h = pf.hist, L = h.days.length - 1, el = document.getElementById("pf-cal"), daily = pf.cal === "d";
-  const cur = daily ? pf.month : pf.year, first = h.days[0].slice(0, cur.length), last = h.days[L].slice(0, cur.length);
-  const ms = pfMonths(h, cur.slice(0, 4)), live = ms.filter(x => !x.empty);
-  let title, sum, body, note = "", no = false;
-  if (daily) {
-    const [y, m] = cur.split("-").map(Number), me = ms[m - 1], idx = {}, off = pfWait(h);
-    for (let i = 0; i <= L; i++) if (h.days[i].startsWith(cur) && !(off && i === L)) idx[h.days[i]] = i;
-    const max = Math.max(1, ...Object.values(idx).map(i => Math.abs(h.DAY[i])));
-    let cells = "一二三四五".split("").map(x => `<span>${x}</span>`).join(""), n = 0; const bad = new Set(), xin = [], xout = [];
-    for (let d = 1, end = new Date(Date.UTC(y, m, 0)).getUTCDate(); d <= end; d++) {
-      const day = `${cur}-${String(d).padStart(2, "0")}`, w = new Date(day + "T00:00:00Z").getUTCDay(), i = idx[day];
-      if (w === 0 || w === 6) continue;
-      if (!n++) cells += `<div class="pad"></div>`.repeat(w - 1);
-      if (i == null) { cells += `<div class="no"><small>${d}</small>${day > h.from && day < mytNow().date ? "<small>—</small>" : ""}</div>`; continue; }
-      h.SKIP[i].forEach(t => bad.add(t)); if (h.XIN[i]) xin.push(d); if (h.XOUT[i]) xout.push(d);
-      cells += `<div${day === h.days[L] ? ` class="now"` : ""} ${pfTint(h.DAY[i], max)}><small>${d}</small><b>${h.NONE[i] ? "—" : pfShort(h.DAY[i])}</b></div>`;
-    }
-    title = `${y} 年 ${m} 月`; sum = me.empty ? 0 : me.pl; no = me.empty || me.no; body = `<div class="pf-day">${cells}</div>`;
-    if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${esc(pfNames([...bad]))} 有些日子没有价，那几格没算进去，所以每天加起来不等于整个月。</div>`;
-    if (xin.length) note += `<div class="pf-cap pf-m">${xin.join("、")} 日有转入的股票，${xin.length > 1 ? "那几天" : "那天"}的赚亏包括转入前的涨跌。</div>`;
-    if (xout.length) note += `<div class="pf-cap pf-m">${xout.join("、")} 日有股票转去别家券商，它还没卖的涨跌从${xout.length > 1 ? "那几天" : "那天"}起不算在这里。</div>`;
-  } else {
-    const div = pf.cal === "v", v = x => div ? x.dv : x.pl, max = Math.max(1, ...live.filter(x => div || !x.no).map(x => Math.abs(v(x))));
-    title = `${cur} 年`; sum = live.reduce((s, x) => s + v(x), 0); no = !div && live.length > 0 && pfCant(h, live[0].a, live[live.length - 1].b);
-    body = `<div class="pf-mon">${ms.map(x => x.empty ? `<div><small>${x.m} 月</small><b class="pf-m">—</b></div>`
-      : div ? `<div ${pfTint(x.dv, max, true)}><small>${x.m} 月</small><b>${Math.round(x.dv) ? pfShort(x.dv).replace("+", "") : "—"}</b></div>`
-      : `<button type="button" data-k="${x.key}" aria-label="${x.m} 月，看每一天" ${x.no ? "" : pfTint(x.pl, max)}><small>${x.m} 月</small><b>${x.no ? "—" : pfShort(x.pl)}</b><small>${x.no ? "—" : pfPcN(x.pct)}</small></button>`).join("")}</div>`;
-    if (!div) {
-      const bad = new Set(live.filter(x => !x.no).flatMap(x => [...(x.a > 0 ? h.MISS[x.a - 1] : []), ...h.MISS[x.b]]));
-      if (bad.size) note = `<div class="pf-cap"><i>⚠</i> ${esc(pfNames([...bad]))} 有些日子没有价，没算进那几个月，所以有些月份不准。</div>`;
-    }
-  }
-  if (h.BAD.size && (no || (pf.cal === "m" && ms.some(x => x.no || (x.empty && x.key > h.from && x.key < h.days[L]))))) note += `<div class="pf-cap"><i>⚠</i> 有些历史价抓不到，算不准的写「—」。</div>`;
-  const word = daily ? "月" : "年";
-  el.innerHTML = `<div class="pf-nav"><button type="button" data-go="-1" aria-label="上一${daily ? "个" : ""}${word}"${cur <= first ? " disabled" : ""}>‹</button>
-    <span>${title} <b class="${pf.cal === "v" ? "gold" : no ? "" : pfCls(sum)}">${pf.cal === "v" ? "收到 " + pfRm(sum, 0) : no ? "—" : pfS(sum)}</b></span>
-    <button type="button" data-go="1" aria-label="下一${daily ? "个" : ""}${word}"${cur >= last ? " disabled" : ""}>›</button></div>${body}${note}`;
+// 抓到新价、存档之後会重画：他正在看的年、月、走势、「看全部」都留着，页面不跳；换了人才从头看起
+function pfDraw() {
+  const el = document.getElementById("pf"), y = scrollY, d = mytNow().date;
+  if (pf.askDay !== d) { pf.closes = {}; pf.pay = {}; pf.askDay = d; }   // 昨天抓的，今天不可以当「昨收」
+  if (pf.seen !== pf.clientId) { Object.assign(pf, PF_VIEW); pf.seen = pf.clientId; }
+  const html = pfPage(pf.clientId);
+  pf.day = d;
+  if (html === pf.html && el.firstElementChild) return;
+  const on = el.contains(document.activeElement) ? Object.entries(document.activeElement.dataset)[0] : null;   // 用键盘按的：重画之後还停在同一个按钮
+  el.innerHTML = pf.html = html;
+  const same = on && el.querySelector(`[data-${on[0]}="${on[1]}"]`); if (same) same.focus({ preventScroll: true });
+  if (pf.at != null) pfMark(pf.at);
+  if (scrollY !== y) scrollTo(scrollX, y);
+}
+// 走势上点到第 i 天：看到那天为止的 Net gain
+function pfMark(i) {
+  const ch = document.querySelector("#pf .ch"), B = pf.B; if (!ch || !B) { pf.at = null; return; }
+  const T = pfTrend(B), at = pf.at = Math.max(0, Math.min(T.n, i)), d = new Date((T.a + at) * 864e5).toISOString().slice(0, 10), p = pfUpTo(B, d), s = ch.querySelector("s"), u = ch.querySelector("u");
+  s.hidden = false; s.style.left = u.style.left = at / T.n * 100 + "%"; u.style.top = pfScale(T.P).Y(p.r + p.x) + "%";
+  document.getElementById("kv1").innerHTML = pfKv({ d: d < B.first ? B.first : d, r: p.r, x: p.x });
+}
+function pfUnmark() {
+  if (pf.at == null) return;
+  pf.at = null;
+  const ch = document.querySelector("#pf .ch"); if (!ch || !pf.B) return;
+  ch.outerHTML = pfChart(pf.B); document.getElementById("kv1").innerHTML = pfAll(pf.B);
+}
+{
+  const el = document.getElementById("pf");
   el.onclick = ev => {
-    const b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.k) { pf.month = b.dataset.k; pf.cal = "d"; pfSegMark("pf-calm", "cal"); }   // 点一个月 -> 看那个月的每一天
-    else if (daily) { const [y, m] = cur.split("-").map(Number); pf.month = new Date(Date.UTC(y, m - 1 + +b.dataset.go, 1)).toISOString().slice(0, 7); }
-    else pf.year = String(+cur + +b.dataset.go);
-    pfRenderCal();
+    const b = ev.target.closest("button"), d = b && b.dataset; if (!d) return;
+    if (d.all) pf[d.all] = true;
+    else if (d.rg) { pfUnmark(); pf.rg = d.rg; }
+    else { pf.all2 = pf.all3 = false; if (d.yr) { pf.yr = d.yr; pf.mo = ""; } else if (d.mo) { pf.yr = d.mo.slice(0, 4); pf.mo = pf.mo === d.mo ? "" : d.mo; } else return; }   // 同一个月再按一次 -> 回到整年
+    pfDraw();
   };
+  // 滑鼠移到、手指点到走势上。手指放开还留着，按别的地方才回到总数；上下滑页面照样滑
+  el.onpointermove = el.onpointerdown = ev => {
+    const ch = ev.target.closest(".ch"); if (!ch || !pf.B) return pfUnmark();
+    const b = ch.querySelector("div").getBoundingClientRect(); if (!b.width) return;
+    pfMark(Math.round((ev.clientX - b.left) / b.width * pfTrend(pf.B).n));
+  };
+  el.onpointerleave = ev => { if (ev.pointerType !== "touch") pfUnmark(); };
+  el.onpointercancel = pfUnmark;
 }
 
-function pfRenderHolds() {
-  const h = pf.hist, L = h.days.length - 1, by = {};
-  for (const p of Object.values(h.pos)) {
-    if (!(p.qty > 1e-9)) continue;
-    const x = by[p.ticker] || (by[p.ticker] = { tk: p.ticker, qty: 0, cost: 0 });
-    x.qty += p.qty; x.cost += p.cost;
-  }
-  const list = Object.values(by).map(x => { const px = pfPrice(x.tk, h.days[L], true); return { ...x, px, mv: px == null ? null : x.qty * px }; })
-    .sort((a, b) => (b.mv ?? -1) - (a.mv ?? -1));
-  document.getElementById("pf-hcount").textContent = list.length ? `持仓 ${list.length} 支` : "持仓";
-  const rightsOf = rightsSet();
-  document.getElementById("pf-holds").innerHTML = !list.length ? `<div class="pf-empty">目前没有持股。</div>`
-    : `<div class="pf-hd"><span>股票 / 占比</span><span>市值 / 股数</span><span>现价 / 成本</span><span>赚亏</span></div>` + list.map(x => {
-      const no = x.px == null, u = no ? null : x.mv - x.cost, w = !no && h.V[L] > 0 ? x.mv / h.V[L] * 100 : 0;
-      const tag = rightsOf.has(pf.clientId + "|" + x.tk) ? "附加股 " : "";
-      return `<div class="pf-st"><div><b>${esc(x.tk)}</b><small>${tag}${no ? unlisted(x.tk) ? "没有上市" : `<span class="pf-wi">⚠ 没有价</span>` : `占 ${pfNf(w, 1)}%`}</small>${no ? "" : `<div class="pf-w" aria-hidden="true"><i style="width:${w.toFixed(1)}%"></i></div>`}</div>
-        <div><b>${no ? "—" : pfNf(x.mv, 0)}</b><small>${x.qty.toLocaleString()}</small></div>
-        <div><b>${no ? "—" : pfPx(x.px)}</b><small>${pfPx(x.cost / x.qty)}</small></div>
-        <div class="${no ? "" : pfCls(u)}"><b>${no ? "—" : pfS(u, "")}</b><small>${no ? "" : x.cost > 0 ? pfPc(u / x.cost) : "成本 0"}</small></div></div>`;
-    }).join("");
-}
-
-// 哪几支赚、哪几支亏：每支 = 已实现 + 未实现（卖光的也算），加起来就是「买卖赚的」
-function pfRenderRank() {
-  const h = pf.hist, all = Object.entries(h.PLT).filter(([, v]) => Math.round(v) !== 0).sort((a, b) => b[1] - a[1]);
-  const el = document.getElementById("pf-rank"); el.hidden = !all.length; if (!all.length) return;
-  const max = Math.max(...all.map(([, v]) => Math.abs(v)));
-  const part = (t, l) => !l.length ? "" : `<div class="pf-rh">${esc(t)}</div>` + l.map(([tk, v]) => `<div class="pf-rk"><b>${esc(tk)}</b><i style="width:${(Math.abs(v) / max * 100).toFixed(1)}%;background:var(${v > 0 ? "--pf-gain" : "--pf-loss"})"></i><b class="${pfCls(v)}">${pfS(v, "")}</b></div>`).join("");
-  el.innerHTML = `<div class="pf-row"><h3>哪几支赚、哪几支亏</h3><span class="pf-m">已卖的也算</span></div><div class="num">${part("赚最多", all.filter(x => x[1] > 0).slice(0, 5))}${part("亏最多", all.filter(x => x[1] < 0).reverse().slice(0, 5))}</div>`;
-}
-
-// 资料变了（存档、抓到新价）而且这一页开着 -> 稍後重算（用已抓的收盘价，不重抓）
+// 资料变了（存档、抓到新价）而且这一页开着 -> 稍後重画（已经抓到的昨收不重抓）
 let pfTimer = null;
 // 日子换了（开着过夜、手机隔天早上回来）-> 重抓现价和收盘价、重画。投资者的手机也要（它平常不会自己更新）
 async function pfDayCheck() {

@@ -3,7 +3,7 @@
 //   GET /api/quotes?symbols=1155.KL,5183.KL  -> Yahoo Finance 最新价/闭市价
 //   GET /api/exdividends                     -> i3investor 未来30天 ex-dividend
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-const WORKER_VERSION = "v24-dividends"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
+const WORKER_VERSION = "v25-portfolio"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
 const EXDIV_URLS = [
   "https://klse.i3investor.com/web/entitlement/dividend/latestex?sort=ex&dir=asc", // 即将除息（2026-12 起不只 30 天，全部已公布的；由近到远）
   "https://klse.i3investor.com/web/entitlement/dividend/latest",                   // fallback（按公布日期）
@@ -165,7 +165,7 @@ async function pasEntitlements(code) {
 }
 // 个股的现金股息（2026-12-11 Dallen 定：顾客持股的股息以 Pick@Stock 为准，i3investor 当备用）
 // GET /api/dividends?codes=5106,1155（一次最多 20 支，每支一个外部请求；Cloudflare 一次最多 50 个）
-//   -> { version, data: { "5106": [{ exDate:"2026-11-12", annDate, dps:0.0235, text }], "9999": { error } } }
+//   -> { version, data: { "5106": [{ exDate:"2026-11-12", annDate, payDate:"2026-12-01", dps:0.0235, text }], "9999": { error } } }
 // 同一天几笔派息加成一笔（IJM 2026-06-29 = 0.05 + 0.01；拆开 / 合起来来源写法不同，分开记会记两次）。
 // 金额用 Pick@Stock 的数字栏位 Dividend（RM）；百分比（DividendPerc）、外币、没有数字的 -> dps = null，网站只显示、不自动记。
 const PAS_DIV_YEARS = 6;
@@ -182,10 +182,11 @@ async function pasDividends(code) {
     const rm = typeof it.Dividend === "number" && it.Dividend > 0 && it.DividendPerc == null
       && !/\b(USD|SGD|HKD|AUD|GBP|EUR|CNY|RMB)\b|US\$|S\$/i.test(desc) ? it.Dividend : null;
     if (!byDay.has(exDate)) byDay.set(exDate, { exDate, annDate: isoFromDMonY(String(it.AnnDate || "")), parts: [] });
-    byDay.get(exDate).parts.push({ rm, text: desc || String(it.EntitlementType || "") });
+    byDay.get(exDate).parts.push({ rm, pay: isoFromDMonY(String(it.TransferDate || "")), text: desc || String(it.EntitlementType || "") });
   }
   return [...byDay.values()].map(d => ({
     exDate: d.exDate, annDate: d.annDate,
+    payDate: d.parts.every(x => x.pay) ? d.parts.map(x => x.pay).sort().pop() : "",   // 派息日；同一天除息有两笔、派息日不同 -> 用最迟那天；有一笔不知道 -> 空的
     dps: d.parts.every(x => x.rm !== null) ? Math.round(d.parts.reduce((a, x) => a + x.rm, 0) * 1e6) / 1e6 : null,
     text: d.parts.map(x => x.text).join("；").slice(0, 200),
   })).sort((a, b) => a.exDate.localeCompare(b.exDate));
@@ -430,6 +431,30 @@ async function dailyCloses(symbol, from) {
   return { d, c };
 }
 
+// 昨收（组合页的「今天涨跌」）：Yahoo 出错、没有、或者最後一天早过 7 天前 -> 也问 KLSE Screener，哪边最後一天比较新就用哪边。
+// 两边都答了没有 -> { d: [], c: [] }；有一边问不到、又没有可以用的价 -> 出错（网页一个当没有变，一个写「没算」，不可以混）
+async function closesBoth(symbol, from) {
+  const last = x => x && x.d.length ? x.d[x.d.length - 1] : "", fresh = new Date(Date.now() + 8 * 3600e3 - 7 * 864e5).toISOString().slice(0, 10);
+  let y = null, lost = "";
+  try { y = await dailyCloses(symbol, from); } catch (e) { if (!/of null/.test(String(e))) lost = "yahoo " + e; }   // chart.result 是 null = Yahoo 没有这一支
+  if (last(y) >= fresh) return y;
+  const k = await klseCloses(symbol.replace(/\.KL$/, ""), from);
+  if (last(k) > last(y)) return k;
+  if (last(y)) return y;
+  if (lost) throw new Error(lost);
+  return { d: [], c: [] };
+}
+async function klseCloses(code, from) {
+  const p1 = Math.floor(Date.parse(from + "T00:00:00Z") / 1000) - 7 * 86400, p2 = Math.floor(Date.now() / 1000) + 86400;
+  const r = await fetch(`https://www.klsescreener.com/v2/trading_view/history?symbol=${encodeURIComponent(code)}&resolution=D&from=${p1}&to=${p2}`, { headers: { "User-Agent": UA } });
+  if (!r.ok) throw new Error("klse HTTP " + r.status);
+  const j = await r.json(), d = [], c = [];
+  if (j.s === "no_data") return { d, c };
+  if (j.s !== "ok" || !Array.isArray(j.t) || !Array.isArray(j.c)) throw new Error("klse " + j.s);
+  j.t.forEach((t, i) => { if (j.c[i] > 0) { d.push(new Date(t * 1000).toISOString().slice(0, 10)); c.push(+j.c[i]); } });   // t 的 UTC 日期就是马来西亚日期
+  return { d, c };
+}
+
 // Yahoo 抓不到时的后备：从 KLSE Screener 个股页抓现价（用数字代码）
 async function klseQuote(code) {
   const html = await (await fetch("https://www.klsescreener.com/v2/stocks/view/" + encodeURIComponent(code),
@@ -608,7 +633,7 @@ function parseIpos(html) {
       market: bd.includes("Main") ? "Main" : (bd.includes("ACE") ? "ACE" : "待公布"),
       price: price ? (+price[1]).toFixed(2) : "",
       listingDate: `${dy[1].padStart(2, "0")}-${mo[1]}-${yr[1]}`,
-      closeDate: close ? close[1].replace(" ", "-") + "-" + yr[1] : "",
+      closeDate: close ? close[1].replace(/\s/, "-") + "-" + (MON3[close[1].slice(-3)] > MON3[mo[1]] ? yr[1] - 1 : yr[1]) : "",   // 来源没有写年份：截止的月份大过上市的月份 = 上一年
       oversub: "",
       business: biz,
     });
@@ -710,15 +735,17 @@ export default {
       if (url.pathname === "/api/closes") {
         const from = url.searchParams.get("from") || "";
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return json({ error: "from=YYYY-MM-DD" }, 400);
-        // 免费方案一次最多 50 个对外请求 -> 一次最多 40 支，网页那边会分批
-        const symbols = (url.searchParams.get("symbols") || "").split(",").slice(0, 40);
+        // klse=1：Yahoo 没有的也问 KLSE Screener（组合页用）。没有这个开关 -> 跟以前一模一样
+        const klse = url.searchParams.get("klse") === "1";
+        // 免费方案一次最多 50 个对外请求 -> 一次最多 40 支（klse=1 每支最多问两边，所以 20 支），网页那边会分批
+        const symbols = (url.searchParams.get("symbols") || "").split(",").slice(0, klse ? 20 : 40);
         const out = {};
         await Promise.all(symbols.map(async raw => {
           const s = raw.trim().toUpperCase();
           if (!s) return;
-          try { out[s] = await dailyCloses(s, from); } catch (e) { out[s] = { error: String(e) }; }
+          try { out[s] = await (klse ? closesBoth : dailyCloses)(s, from); } catch (e) { out[s] = { error: String(e) }; }
         }));
-        return json({ version: WORKER_VERSION, data: out });
+        return json(klse ? { version: WORKER_VERSION, klse: true, data: out } : { version: WORKER_VERSION, data: out });
       }
 
       if (url.pathname === "/api/exdividends") {
