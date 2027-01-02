@@ -6127,10 +6127,14 @@ async function pfCompute() {
 }
 
 // ---------- 昨收：只问现在拿着的、今天卖掉的那几支，从一年前问起 ----------
-// 一支的答案：{ d: 日期, c: 收市价 }；{ same: true } = 两边来源都答了、这一年都没有成交；{ bad: true } = 抓不到；{ ask } = 正在问
+// 一支的答案：{ d: 日期, c: 收市价, k: 1 = 用了 KLSE 的价 }；{ same: true } = 两边来源都答了、这一年都没有成交；{ bad: true } = 抓不到；{ ask } = 正在问
+// Yahoo 有时只给最后一天：没有更早的收市价 = 抓不到，不可以当成第一天上市用成本代替
+// KLSE 的旧价已经改成合股、拆股、红股之後的价：除权那天昨天的股数还没有变，乘起来会差很多倍 -> 那天也当抓不到
+const pfNoPrev = (x, tk, B) => x.bad || (x.d && (!x.d.some(d => d < B.day) || (x.k && B.move[tk].ca)));
 const PF_CLOSES_BATCH = 20, PF_CLOSES_MS = 25000;   // Worker 一支最多问两边，免费版一次最多 50 个外部请求
 async function pfLoadCloses(B) {
-  const all = [...new Set(B.need.map(tk => db.symbols[tk]))].filter(Boolean), need = all.filter(s => !pf.closes[s] || (pf.closes[s].bad && !pf.closes[s].ask));
+  const syms = L => [...new Set(L.map(tk => db.symbols[tk]))].filter(Boolean), all = syms(B.need);
+  const need = syms(B.need.filter(tk => { const x = pf.closes[db.symbols[tk]]; return !x || (!x.ask && pfNoPrev(x, tk, B)); }));
   for (let i = 0; i < need.length; i += PF_CLOSES_BATCH) {
     const list = need.slice(i, i + PF_CLOSES_BATCH), ask = pfAskCloses(list, B, pf.closes);
     for (const s of list) pf.closes[s] = { ask, bad: !!pf.closes[s] };
@@ -6146,7 +6150,7 @@ async function pfAskCloses(list, B, into) {
   for (const s of list) {
     const x = j && j.data && j.data[s], ok = x && Array.isArray(x.d) && Array.isArray(x.c), last = ok && x.d.length ? x.d[x.d.length - 1] : "";
     // 旧版 Worker 只问一边：答「没有」、或最後一天太旧，都不能当真
-    into[s] = !ok || (!j.klse && last < addDays(B.day, -7)) ? { bad: true } : last ? { d: x.d, c: x.c } : { same: true };
+    into[s] = !ok || (!j.klse && last < addDays(B.day, -7)) ? { bad: true } : last ? { d: x.d, c: x.c, k: x.k } : { same: true };
   }
   pfDraw();
 }
@@ -6226,24 +6230,26 @@ function pfMoves(B, txs, today) {
     if (isXferIn(t)) { m.q += t.qty; m.c += netAmount(t); }                               // 今天转进来：当作昨天已经拿着，跟昨收比
     else if (t.type === "transfer_out" && xferAway(t)) { m.q -= t.qty; m.c -= xferAwayCost(t); }   // 今天转走：不算
     else if (t.type === "buy") m.buy += netAmount(t);
+    else if (t.type === "bonus") m.ca = true;             // 今天除权（红股、拆股、合股）
   }
   for (const tk in M) if (unlisted(tk) || (M[tk].b.q > 0 && !B.K[tk].p) || !(M[tk].a.q > 0 || M[tk].b.q > 0 || M[tk].buy || M[tk].a.re !== M[tk].b.re)) delete M[tk];   // 没有现价的，市值下面已经写了没算
   B.need = Object.keys(M).filter(tk => M[tk].q > 1e-9);   // 昨天就拿着的才要昨收
 }
 // 昨收：那天以前最近一次的收市价，不限几天。null = 抓不到，undefined = 还在抓
-function pfPrev(tk, m, B) {
+function pfPrev(tk, B) {
   const s = db.symbols[tk], x = pf.closes[s];
-  if (!s || (x && x.bad)) return null;
+  if (!s || (x && pfNoPrev(x, tk, B))) return null;
   if (!x || x.ask) return undefined;
   if (x.same) return B.K[tk].p || null;                     // 一年都没有成交 -> 没有变
-  for (let i = x.d.length - 1; i >= 0; i--) if (x.d[i] < B.day) return x.c[i];
-  return Math.max(0, m.c / m.q);                            // 只有当天的价（IPO、送的凭单第一天上市）-> 用成本
+  let i = x.d.length - 1;
+  while (x.d[i] >= B.day) i--;
+  return x.c[i];
 }
 function pfToday(B) {
   const skip = []; let v = 0, base = 0, n = 0;
   if (B.day === B.now && !lastQuoteTime) return { wait: true };   // 现价还没抓到
   for (const tk in B.move) {
-    const m = B.move[tk], y = m.q > 1e-9 ? pfPrev(tk, m, B) : 0;
+    const m = B.move[tk], y = m.q > 1e-9 ? pfPrev(tk, B) : 0;
     if (y === undefined) return { wait: true };
     if (y === null) { skip.push(tk); continue; }
     n++;

@@ -3,7 +3,7 @@
 //   GET /api/quotes?symbols=1155.KL,5183.KL  -> Yahoo Finance 最新价/闭市价
 //   GET /api/exdividends                     -> i3investor 未来30天 ex-dividend
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-const WORKER_VERSION = "v25-portfolio"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
+const WORKER_VERSION = "v25b-portfolio"; // 每次改 worker 就改这个名字：部署后 /api/ipos 会返回它，一看就知道线上跑的是哪版
 const EXDIV_URLS = [
   "https://klse.i3investor.com/web/entitlement/dividend/latestex?sort=ex&dir=asc", // 即将除息（2026-12 起不只 30 天，全部已公布的；由近到远）
   "https://klse.i3investor.com/web/entitlement/dividend/latest",                   // fallback（按公布日期）
@@ -431,15 +431,19 @@ async function dailyCloses(symbol, from) {
   return { d, c };
 }
 
-// 昨收（组合页的「今天涨跌」）：Yahoo 出错、没有、或者最後一天早过 7 天前 -> 也问 KLSE Screener，哪边最後一天比较新就用哪边。
+// 昨收（组合页的「今天涨跌」）：Yahoo 出错、没有、只有一天、或者最後一天早过 7 天前 -> 也问 KLSE Screener，哪边最後一天比较新就用哪边，一样新就用天数多的。
+// Yahoo 有时只给最後一天：KLSE 还没有那一天（开市中）-> KLSE 的历史接上 Yahoo 那一天；KLSE 也问不到 -> 照传一天，网页会写「没算」
+// 用到 KLSE 的答案多一个 k: 1：它的旧价已经改成合股、拆股之後的价，没有还原（Yahoo 的有还原），网页在除权那天不用它
 // 两边都答了没有 -> { d: [], c: [] }；有一边问不到、又没有可以用的价 -> 出错（网页一个当没有变，一个写「没算」，不可以混）
 async function closesBoth(symbol, from) {
-  const last = x => x && x.d.length ? x.d[x.d.length - 1] : "", fresh = new Date(Date.now() + 8 * 3600e3 - 7 * 864e5).toISOString().slice(0, 10);
+  const n = x => x ? x.d.length : 0, last = x => n(x) ? x.d[n(x) - 1] : "", fresh = new Date(Date.now() + 8 * 3600e3 - 7 * 864e5).toISOString().slice(0, 10);
   let y = null, lost = "";
   try { y = await dailyCloses(symbol, from); } catch (e) { if (!/of null/.test(String(e))) lost = "yahoo " + e; }   // chart.result 是 null = Yahoo 没有这一支
-  if (last(y) >= fresh) return y;
-  const k = await klseCloses(symbol.replace(/\.KL$/, ""), from);
-  if (last(k) > last(y)) return k;
+  if (last(y) >= fresh && n(y) > 1) return y;
+  let k = null;
+  try { k = await klseCloses(symbol.replace(/\.KL$/, ""), from); } catch (e) { if (last(y) >= fresh) return y; throw e; }
+  if (last(k) > last(y) || (last(k) === last(y) && n(k) > n(y))) return { ...k, k: 1 };
+  if (n(y) === 1 && n(k) && last(k) < last(y)) return { d: [...k.d, y.d[0]], c: [...k.c, y.c[0]], k: 1 };
   if (last(y)) return y;
   if (lost) throw new Error(lost);
   return { d: [], c: [] };
